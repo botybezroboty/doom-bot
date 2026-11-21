@@ -1,21 +1,16 @@
-# Cel i zasady pojedynku
+# Cel odcinka 2
 
-Bot ma przejść MAP01 szybciej od człowieka.
+Ten sam bot ma przechodzić kolejne poziomy Freedoom 2 przez ViZDoom. Przejście oznacza dotarcie do wyjścia i ukończenie poziomu bez śmierci. Przerwanie, błąd i limit czasu nie liczą się jako ukończenie.
 
-- Gramy w dołączony do ViZDoom Freedoom 2, MAP01, od nowej gry, na tym samym poziomie trudności i tej samej wersji gry oraz konfiguracji mapy. Przed właściwym pojedynkiem trzeba zapisać te wersje, poziom i seed każdej próby.
-- Czas obu stron to liczba tików symulacji od początku próby do wyjścia; 35 tików to sekunda czasu gry. Porównujemy całkowite liczby tików, nie czas zegarowy.
-- Liczy się tylko ukończenie przez wyjście bez śmierci. Przerwanie, błąd i limit czasu nie są ukończeniem. Każda próba ma powtórkę w `replays/`.
-- Wynik każdej strony to jej najlepsze poprawne przejście; bot wygrywa, gdy ma mniej tików niż najlepszy wynik człowieka. Należy podawać także liczbę wszystkich prób i ukończeń.
-- Bot jest zwykłym skryptem regułowym, bez uczenia maszynowego i modeli AI podczas gry. Walczy z widocznymi potworami na drodze oraz zbiera po drodze apteczki, pancerz i amunicję; może znać stałe właściwości broni, potworów i znajdziek. Nagrania pokazują interfejs z życiem i amunicją.
-- Może z góry znać całą mapę oraz początkową liczbę, rodzaje i rozmieszczenie potworów, jak gracz znający poziom na pamięć.
-- Podczas gry może korzystać z obrazu ekranu oraz własnej pozycji i kierunku patrzenia. Nie może odczytywać bieżących pozycji niewidocznych potworów ani innych ukrytych informacji o stanie świata.
-- Decyzje muszą wynikać z bieżącej obserwacji i reguł; odtwarzanie nagranych ruchów jest zabronione.
-- Ten sam poziom trudności co w grze człowieka; bez kodów, wyłączania potworów i innych ułatwień. Historyczny poziom trudności człowieka jest nieznany, co ogranicza porównanie.
+## Zasady bota
 
-## Kolejność prac
+- Bot jest skryptem regułowym w Pythonie, bez uczenia maszynowego i modeli AI podczas gry. Używa Freedooma 2 dołączonego do ViZDoom. Gra bez kodów i wyłączania potworów.
+- Przed rozgrywką bot może odczytać pełne dane wybranego poziomu z pliku gry, w tym geometrię i ściany, drzwi, klucze, windy, przełączniki, wyjścia oraz typy i początkowe pozycje potworów.
+- W trakcie gry jedynymi źródłami nowych informacji są obraz ekranu (w tym HUD), własna pozycja i kierunek patrzenia. Bot może pamiętać dane odczytane przed startem oraz wcześniejsze obserwacje. Bot nie dostaje etykiet obiektów, bezpośrednich zmiennych życia, amunicji czy ekwipunku ani bieżącego ukrytego stanu świata.
+- Współrzędne celów i tras bot wyznacza z danych poziomu i obserwacji. Żadnych ręcznie wpisanych punktów, tras, wyjątków ani reguł działania dla konkretnego poziomu. Bot nie odtwarza zapisanej sekwencji ruchów.
 
-1. Opracować prostą nawigację po znanej mapie, sterowaną bieżącą pozycją i kierunkiem.
-2. Uruchamiać próby na różnych seedach, zapisując powtórki, wideo i wyniki; diagnozować przeszkody i poprawiać reguły.
-3. Doprowadzić bota do wyjścia bez śmierci, a następnie poprawiać czas poniżej 3027 tików i sprawdzić wynik na kolejnych seedach.
+## Zakres i sprawdzanie
 
-Dotychczasowy rekord człowieka i ograniczenia jego weryfikacji są w `results.md`.
+- Rozwój i próby obejmują wyłącznie MAP01–MAP05. Pozostałych poziomów nie otwieramy, nie analizujemy ani nie uruchamiamy. Użytkownik sam sprawdzi na nich, czy bot radzi sobie poza poziomami używanymi podczas prac.
+- Na MAP01–MAP05 sprawdzamy ten sam kod na różnych seedach. Zapisujemy wynik i powtórkę każdej rozgrywki w `replays/`.
+- Pracujemy lokalnie na branchu `episode-2`. Branch `master` pozostaje bez zmian. Niczego nie wysyłamy na GitHuba.
