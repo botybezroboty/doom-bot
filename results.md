@@ -1,3 +1,19 @@
+# MAP01–MAP05 — pełna drabinka planera
+
+W drabince użyto wspólnych 20 seedów w obu trybach na każdym poziomie. Plan liczono raz na poziom, z odczytem WAD-a. Wyjścia sprawdzono przez odtworzenie powtórek. Każda z 200 gier ma LMP, MP4, JSONL i PNG.
+
+| Poziom | Planowanie | Limit gry | Z potworami: wyjścia / zgony / limity | Bez potworów: wyjścia / zgony / limity |
+|---|---:|---:|---:|---:|
+| MAP01 | 0,201 s | 3500 tików | 20 / 0 / 0 | 20 / 0 / 0 |
+| MAP02 | 2,212 s | 5304 tiki | 0 / 20 / 0 | 20 / 0 / 0 |
+| MAP03 | 17,199 s | 8440 tików | 0 / 20 / 0 | 20 / 0 / 0 |
+| MAP04 | 1,496 s | 5124 tiki | 0 / 20 / 0 | 20 / 0 / 0 |
+| MAP05 | 9,110 s | 6096 tików | 0 / 20 / 0 | 20 / 0 / 0 |
+
+Na MAP03 planer uwzględnia ponowne otwarcie drzwi po wyzwoleniu zamknięcia i używa przełącznika opuszczającego platformę wyjścia. Na MAP04 jedzie windą w dół i omija nieruchome przeszkody. Na MAP05 pokonuje wąską szczelinę do żółtego klucza i wycofuje się po otwarciu drzwi przy skupisku beczek. Reguły walki pozostały bez zmian.
+
+Surowe wyniki i pięć zbiorczych map zapisano lokalnie w `replays/suite_20261121_172752_339992/`. Polecenie `run_suite.py` odtwarza drabinkę.
+
 # MAP02 — plan działań z WAD-a
 
 Planer wyznaczył [21 kroków](docs/map02-action-plan.png). Najpierw otwiera dojście do wschodniej windy i bierze czerwony klucz. Używa czerwonego przełącznika, jedzie zachodnią windą po niebieski klucz i używa niebieskiego przełącznika. Schodzi po żółty klucz, wraca teleportem, otwiera zamki i uruchamia wyjście.

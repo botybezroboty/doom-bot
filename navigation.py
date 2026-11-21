@@ -12,6 +12,7 @@ GRID = 8
 PLAYER_RADIUS = 16
 PLAYER_HEIGHT = 56
 MAX_STEP = 24
+SOLID_DECORATIONS = {25: 16, 26: 16, 47: 16, 48: 16, 54: 32, 55: 16, 56: 16, 57: 16}
 NEIGHBORS = (
     (1, 0), (-1, 0), (0, 1), (0, -1),
     (1, 1), (1, -1), (-1, 1), (-1, -1),
@@ -26,14 +27,16 @@ class Route:
 
 
 class Navigation:
-    def __init__(self, level, opened=(), *, manual=True, floor_changes=()):
+    def __init__(self, level, opened=(), *, manual=True, floor_changes=(), template=None,
+                 bridge_islands=False, trigger_barriers=()):
         self.start = next((x, y) for x, y, _, kind, _ in level.things if kind == 1)
         self.exits = [line for line in level.lines if line.action in EXITS]
         self.origin = tuple(min(axis) - GRID for axis in zip(*level.vertices))
         right, top = map(max, zip(*level.vertices))
         self.width = (right - self.origin[0]) // GRID + 2
         self.height = (top - self.origin[1]) // GRID + 2
-        self.clearance = np.full((self.height, self.width), 48.0)
+        self.clearance = (np.full((self.height, self.width), 48.0) if template is None
+                          else template.clearance.copy())
         self.doors = {
             line.back for line in level.lines
             if line.action in MANUAL_DOORS and line.action not in LOCKS and line.back is not None
@@ -42,16 +45,28 @@ class Navigation:
                   and line.action in LOCKS and line.back is not None}
         self.doors = ((self.doors - locked) if manual else set()) | set(opened)
         # A player's footprint bridges a narrow trench between level floors.
-        self.floors = self.walking_floors(level)
+        self.floors = (self.walking_floors(level, bridge_islands) if template is None
+                       else template.floors.copy())
         for sector, floor in floor_changes:
             self.floors[sector] = floor
-        for line in level.lines:
-            if self.is_barrier(line, level.sectors):
-                self.add_barrier(line.start, line.end)
-        self.walkable = (self.clearance >= PLAYER_RADIUS).tolist()
+        if template is None:
+            for line in level.lines:
+                if self.is_barrier(line, level.sectors):
+                    self.add_barrier(line.start, line.end)
+            if bridge_islands:
+                self.add_decorations(level, self.clearance)
+        else:
+            for line, bounds, distances in template.barriers:
+                if self.is_barrier(line, level.sectors):
+                    patch = self.clearance[bounds]
+                    np.minimum(patch, distances, out=patch)
+        for line in trigger_barriers:
+            self.add_barrier(line.start, line.end)
+        self.walkable_grid = self.clearance >= PLAYER_RADIUS
+        self.walkable = self.walkable_grid.tolist()
 
     @staticmethod
-    def walking_floors(level):
+    def walking_floors(level, bridge_islands=False):
         boundaries = [[] for _ in level.sectors]
         for line in level.lines:
             if line.front == line.back:
@@ -62,15 +77,38 @@ class Navigation:
         floors = [sector[0] for sector in level.sectors]
         for sector, edges in enumerate(boundaries):
             neighbors = {other for _, _, other in edges if other is not None}
-            if len(neighbors) < 2:
+            if len(neighbors) < (1 if bridge_islands else 2):
                 continue
-            xs, ys = zip(*(point for a, b, _ in edges for point in (a, b)))
-            if min(max(xs) - min(xs), max(ys) - min(ys)) >= 2 * PLAYER_RADIUS:
+            points = {point for a, b, _ in edges for point in (a, b)}
+            if bridge_islands:
+                islands = Navigation.boundary_islands(edges)
+            else:
+                islands = (points,)
+            if any(min(max(axis) - min(axis) for axis in zip(*island)) >= 2 * PLAYER_RADIUS
+                   for island in islands):
                 continue
             levels = [level.sectors[other][0] for other in neighbors]
             if min(levels) - floors[sector] > MAX_STEP and max(levels) - min(levels) <= MAX_STEP:
                 floors[sector] = min(levels)
         return floors
+
+    @staticmethod
+    def boundary_islands(edges):
+        links = {}
+        for a, b, _ in edges:
+            links.setdefault(a, set()).add(b)
+            links.setdefault(b, set()).add(a)
+        unseen = set(links)
+        while unseen:
+            start = unseen.pop()
+            stack = [start]
+            island = [start]
+            while stack:
+                found = links[stack.pop()] & unseen
+                unseen.difference_update(found)
+                stack.extend(found)
+                island.extend(found)
+            yield island
 
     def is_barrier(self, line, sectors):
         if line.back is None or line.flags & 1:
@@ -87,6 +125,27 @@ class Navigation:
                 or min(front_ceiling, back_ceiling) - max(front_floor, back_floor) < PLAYER_HEIGHT)
 
     def add_barrier(self, start, end):
+        bounds, distance = self.barrier_patch(start, end)
+        patch = self.clearance[bounds]
+        np.minimum(patch, distance, out=patch)
+
+    def add_decorations(self, level, clearance):
+        ox, oy = self.origin
+        for x, y, _, kind, flags in level.things:
+            radius = SOLID_DECORATIONS.get(kind)
+            if radius is None or not flags & 2 or flags & 16:
+                continue
+            padding = 48 + radius
+            left = max(0, (x - padding - ox) // GRID)
+            right = min(self.width, (x + padding - ox) // GRID + 1)
+            bottom = max(0, (y - padding - oy) // GRID)
+            top = min(self.height, (y + padding - oy) // GRID + 1)
+            dx = np.abs(ox + GRID * np.arange(left, right)[None, :] - x)
+            dy = np.abs(oy + GRID * np.arange(bottom, top)[:, None] - y)
+            patch = clearance[bottom:top, left:right]
+            np.minimum(patch, np.maximum(dx, dy) - radius, out=patch)
+
+    def barrier_patch(self, start, end):
         ax, ay = start
         bx, by = end
         ox, oy = self.origin
@@ -101,8 +160,7 @@ class Navigation:
         length_squared = dx * dx + dy * dy
         fraction = np.clip(((x - ax) * dx + (y - ay) * dy) / max(1, length_squared), 0, 1)
         distance = np.hypot(x - ax - fraction * dx, y - ay - fraction * dy)
-        patch = self.clearance[bottom:top, left:right]
-        np.minimum(patch, distance, out=patch)
+        return (slice(bottom, top), slice(left, right)), distance
 
     def to_cell(self, point):
         return tuple(round((value - origin) / GRID) for value, origin in zip(point, self.origin))

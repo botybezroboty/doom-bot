@@ -127,6 +127,8 @@ Opcja `--action-plan` pokazuje kolejność działań przed startem. Opcja `--see
 
 Polecenie sprawdza MAP01–MAP05 po 20 razy z potworami i bez nich na wspólnych seedach. Wypisuje tabelę, a w nowym katalogu `replays/suite_*/` zapisuje szczegółowe CSV, listę seedów i po jednym PNG na poziom. Obok tras i ubytków życia obraz zaznacza koniec gry po zgonie lub limicie czasu. Zastój to co najmniej 35 prób ruchu w oknie 105 tików, podczas którego bot oddalił się o najwyżej 24 jednostki od początku okna. Jeśli gra nie startuje, obraz pokazuje obszar dostępny w początkowej geometrii, dalsze obszary rozpatrzone podczas planowania i bariery na granicy. Zasady limitów są w [goal.md](goal.md).
 
+Tabela i CSV podają czas przygotowania jednego planu w sekundach dla każdego poziomu. Obie serie używają tego samego planu.
+
 Dotychczasowe sprawdzenie MAP01 z testami celowania jest dostępne osobno.
 
 ```powershell
@@ -146,6 +148,8 @@ Otwiera okno, w którym przechodzisz MAP01 na klawiaturze i myszy, a program mie
 ## Zmień coś w bocie
 
 `navigation.py` wyznacza przejścia z geometrii WAD-a. Jeżeli do wyjścia trzeba najpierw zmienić stan mapy, `progression.py` szuka kolejności podniesienia kluczy, otwierania drzwi i uruchamiania przełączników, wind oraz teleportów. Przełączniki łączy z sektorami za pomocą tagów zapisanych w WAD-zie. `bot.py` wykonuje plan i korzysta z własnej wysokości, żeby rozpoznać dojazd windy do poziomu wyjścia. [Akcje linii w kodzie Doom](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_spec.c) · [Przełączniki w kodzie Doom](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_switch.c)
+
+Planer uwzględnia zjazd windą, jednorazowe zamykanie drzwi, stałe dekoracje blokujące przejście i wąskie szczeliny, które gracz może pokonać rozpędem. [Windy w kodzie Doom](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_plats.c) · [Wymiary obiektów](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/info.c)
 
 Porównanie wersji z filmu i planera na zapisanej liście seedów MAP01 można odtworzyć poniższymi poleceniami. Każde wymaga nowej nazwy docelowego CSV.
 

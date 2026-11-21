@@ -25,6 +25,7 @@ from video import Video
 ROOT = Path(__file__).resolve().parent
 WAD = Path(vzd.install_path) / 'freedoom2.wad'
 TIC_LIMIT = 3500
+GEOMETRY_LIMIT = 256
 MONSTERS = {
     'ZombieMan', 'ShotgunGuy', 'DoomImp', 'Demon', 'Spectre',
     'ChaingunGuy', 'MarineChainsawVzd', 'Zombieman',
@@ -36,7 +37,7 @@ class RouteUnavailable(ValueError):
 
 
 @cache
-def load_route(name, geometry_limit=None):
+def load_route(name, geometry_limit=GEOMETRY_LIMIT):
     level = read_level(WAD, name)
     navigation = Navigation(level)
     return level, navigation, find_route(name, level, navigation, geometry_limit)
@@ -119,6 +120,8 @@ def describe_plan(route):
             segment.extend((action.board, action.destination))
         elif action.kind in {'key', 'cross', 'teleport', 'walk_exit'}:
             segment.append(action.target)
+        if action.retreat is not None:
+            segment.extend((action.retreat, step.points[-1]))
         point = action.target if action.kind != 'teleport' else tuple(
             (a + b) / 2 for a, b in zip(action.approach, action.target))
         steps.append({'label': action.label, 'point': point, 'segment': segment})
@@ -126,7 +129,7 @@ def describe_plan(route):
 
 
 class StepController:
-    def __init__(self, steps):
+    def __init__(self, steps, *, crusher_bounds=()):
         self.steps = steps
         self.index = 0
         self.waypoint = min(1, len(steps[0].points) - 1)
@@ -138,6 +141,7 @@ class StepController:
         self.previous_position = steps[0].points[0]
         self.board_waypoint = 0
         self.route = steps[0]
+        self.crusher_bounds = crusher_bounds
 
     def advance(self, position, tick):
         if self.index < len(self.steps) - 1:
@@ -183,7 +187,14 @@ class StepController:
             target = step.points[self.waypoint]
             last = self.waypoint == len(step.points) - 1
             if not last or math.dist(position, target) > 12 or speed > 1.4:
-                cmd, _, _ = move(target, precise=last)
+                turning = False
+                near_crusher = any(left <= position[0] <= right and bottom <= position[1] <= top
+                                   for left, bottom, right, top in self.crusher_bounds)
+                if near_crusher and not last and self.waypoint > 0:
+                    incoming = angle_error(step.points[self.waypoint - 1], 0, target)
+                    turn = abs(angle_error(target, incoming, step.points[self.waypoint + 1]))
+                    turning = turn >= 30 and math.dist(position, target) < 75
+                cmd, _, _ = move(target, precise=last or turning)
                 if (tick - self.progress_tick >= 20 and tick - self.last_bump >= 72
                         and math.dist(position, target) >= 18 and abs(angle_error(position, angle, target)) < 14):
                     cmd[3] = 1
@@ -199,6 +210,11 @@ class StepController:
             return steer(position, angle, action.target, tick), action.target, True
 
         if action.kind in {'use', 'shoot', 'exit'}:
+            if self.phase == 'retreat':
+                if math.dist(position, action.retreat) <= 12 and speed <= 1.4:
+                    self.advance(position, tick)
+                cmd, _, _ = move(action.retreat, precise=True)
+                return cmd, action.retreat, True
             cmd = steer(position, angle, action.target, tick, exit_switch=True)
             if math.dist(position, action.target) > 60:
                 if self.phase == 'activate':
@@ -212,7 +228,10 @@ class StepController:
             if self.phase == 'activate' and (cmd[3] or cmd[4]) and action.kind != 'exit':
                 self.phase, self.activated = 'wait', tick
             if self.phase == 'wait' and tick - self.activated >= 18:
-                self.advance(position, tick)
+                if action.retreat is None:
+                    self.advance(position, tick)
+                else:
+                    self.phase = 'retreat'
             return cmd, action.target, True
 
         if action.kind == 'lift':
@@ -244,12 +263,14 @@ class StepController:
                     self.phase = 'activate'
                 cmd, _, _ = move(action.board, precise=True)
                 return cmd, action.board, True
-            if self.phase == 'ride' and height < action.floor - 12:
+            floor_pending = height > action.floor + 12 if action.descending else height < action.floor - 12
+            if self.phase == 'ride' and floor_pending:
                 return [0, 0, 1, 0, 0], action.board, True
             self.phase = 'leave'
-            if math.dist(position, action.destination) <= 13:
+            if math.dist(position, action.destination) <= 13 and speed <= 1.4:
                 self.advance(position, tick)
-            return steer(position, angle, action.destination, tick), action.destination, True
+            cmd, _, _ = move(action.destination, precise=True)
+            return cmd, action.destination, True
 
         landing = action.destination or action.target
         if math.dist(position, landing) <= 16 and action.kind != 'walk_exit':
@@ -263,6 +284,17 @@ def level_tic_limit(level, route):
     return max(TIC_LIMIT, math.ceil((width + height) / 2) + 120 * actions)
 
 
+def crusher_bounds(level):
+    tags = {line.tag for line in level.lines if line.action in {6, 25, 44, 72, 73, 77, 141} and line.tag}
+    for sector, entry in enumerate(level.sectors):
+        if entry[-1] in tags:
+            points = [point for line in level.lines if sector in (line.front, line.back)
+                      for point in (line.start, line.end)]
+            if points:
+                xs, ys = zip(*points)
+                yield min(xs) - 125, min(ys) - 125, max(xs) + 125, max(ys) + 125
+
+
 def run(seed, version='new', *, level_name='MAP01', monsters=True, prepared=None, report=True):
     if version != 'new':
         raise ValueError('Use compare_planner.py to run the archived fixed-route bot')
@@ -271,7 +303,7 @@ def run(seed, version='new', *, level_name='MAP01', monsters=True, prepared=None
         raise ValueError(f'Seed {seed} makes Windows truncate the engine seed')
     level, navigation, initial_route = prepared if prepared is not None else load_route(level_name)
     route = initial_route
-    controller = StepController(route) if isinstance(route, tuple) else None
+    controller = StepController(route, crusher_bounds=tuple(crusher_bounds(level))) if isinstance(route, tuple) else None
     limit = level_tic_limit(level, route)
     folder = ROOT / 'replays'
     folder.mkdir(exist_ok=True)

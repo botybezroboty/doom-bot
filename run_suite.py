@@ -7,8 +7,9 @@ import csv
 from datetime import datetime
 import json
 import sys
+from time import perf_counter
 
-from bot import ROOT, WAD, RouteUnavailable, find_route, level_tic_limit, run
+from bot import GEOMETRY_LIMIT, ROOT, WAD, RouteUnavailable, find_route, level_tic_limit, run
 from check_all import check_artifacts, verify_exit
 from draw_level import LEVELS, read_level
 from hidden_desktop import run_on_hidden_desktop
@@ -17,9 +18,8 @@ from progression import PlanningBudgetExceeded
 from suite_map import draw_suite_map
 
 GAMES = 20
-GEOMETRY_LIMIT = 128
 MODES = ('monsters', 'route_only')
-FIELDS = ('map', 'mode', 'seed', 'engine_seed', 'limit', 'outcome', 'tics', 'replay', 'detail')
+FIELDS = ('map', 'mode', 'seed', 'engine_seed', 'planning_seconds', 'limit', 'outcome', 'tics', 'replay', 'detail')
 COUNTED_OUTCOMES = ('exit', 'death', 'timeout')
 
 _worker_level = None
@@ -60,6 +60,7 @@ def read_trace(replay_name):
 
 
 def run_level(name, pairs, workers, output, writer):
+    started = perf_counter()
     level = read_level(WAD, name)
     navigation = Navigation(level)
     searched = set()
@@ -72,13 +73,14 @@ def run_level(name, pairs, workers, output, writer):
         status, outcome, diagnostic = 'No exit plan', 'no_plan', str(error)
     except PlanningBudgetExceeded as error:
         status, outcome, diagnostic = 'Planning limit reached', 'planning_limit', str(error)
+    planning_seconds = round(perf_counter() - started, 3)
 
     modes = {mode: [] for mode in MODES}
     counts = {mode: Counter() for mode in MODES}
     jobs = [(mode, seed, engine) for seed, engine in pairs for mode in MODES]
     if status:
         rows = [dict(map=name, mode=mode, seed=seed, engine_seed=engine,
-                     outcome=outcome, detail=diagnostic)
+                     outcome=outcome, detail=diagnostic, planning_seconds=planning_seconds)
                 for mode, seed, engine in jobs]
         writer.writerows(rows)
         for row in rows:
@@ -87,6 +89,7 @@ def run_level(name, pairs, workers, output, writer):
         with ProcessPoolExecutor(max_workers=workers, initializer=init_worker,
                                  initargs=(name, (level, navigation, route))) as pool:
             for row in pool.map(play, jobs):
+                row['planning_seconds'] = planning_seconds
                 if row.get('replay'):
                     try:
                         modes[row['mode']].append(read_trace(row['replay']))
@@ -97,20 +100,20 @@ def run_level(name, pairs, workers, output, writer):
 
     draw_suite_map(name, level, navigation, output / f'{name.lower()}.png', modes, status, searched)
     limit = '' if status else level_tic_limit(level, route)
-    return name, limit, counts, diagnostic
+    return name, limit, counts, diagnostic, planning_seconds
 
 
 def print_table(summaries):
-    print('| Poziom | Limit tików | Wyjścia | Zgony | Limity | Bez potworów: wyjścia | Zgony | Limity | Brak startu w obu trybach |')
-    print('|---|---:|---:|---:|---:|---:|---:|---:|---|')
-    for name, limit, counts, detail in summaries:
+    print('| Poziom | Planowanie (s) | Limit tików | Wyjścia | Zgony | Limity | Bez potworów: wyjścia | Zgony | Limity | Brak startu w obu trybach |')
+    print('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|')
+    for name, limit, counts, detail, seconds in summaries:
         values = [str(counts[mode][outcome]) for mode in MODES for outcome in COUNTED_OUTCOMES]
         missing = '/'.join(str(counts[mode]['no_plan'] + counts[mode]['planning_limit']) for mode in MODES)
         if detail:
             reason = 'limit planowania' if counts[MODES[0]]['planning_limit'] else 'brak planu'
             missing += f' ({reason})'
-        print('| ' + ' | '.join([name, str(limit or '—'), *values, missing]) + ' |')
-    for name, _, counts, _ in summaries:
+        print('| ' + ' | '.join([name, f'{seconds:.3f}', str(limit or '—'), *values, missing]) + ' |')
+    for name, _, counts, _, _ in summaries:
         for mode in MODES:
             if counts[mode]['error']:
                 print(f'{name}, {mode}: błędy {counts[mode]["error"]}. Szczegóły w CSV.')
@@ -141,7 +144,7 @@ def main():
             summaries.append(run_level(name, pairs, args.workers, output, writer))
             file.flush()
     print_table(summaries)
-    return int(any(counts[mode]['error'] for _, _, counts, _ in summaries for mode in MODES))
+    return int(any(counts[mode]['error'] for _, _, counts, _, _ in summaries for mode in MODES))
 
 
 if __name__ == '__main__':
