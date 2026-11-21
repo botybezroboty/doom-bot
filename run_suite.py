@@ -11,7 +11,7 @@ from time import perf_counter
 
 from bot import GEOMETRY_LIMIT, ROOT, WAD, RouteUnavailable, find_route, level_tic_limit, run
 from check_all import check_artifacts, verify_exit
-from draw_level import LEVELS, read_level
+from draw_level import HOLDOUT_LEVELS, LEVELS, read_level
 from hidden_desktop import run_on_hidden_desktop
 from navigation import Navigation
 from progression import PlanningBudgetExceeded
@@ -44,7 +44,7 @@ def play(job):
         if not replay.with_suffix('.png').is_file():
             raise RuntimeError(f'Missing route image for {replay.name}')
         if row['outcome'] == 'exit':
-            verify_exit(result)
+            verify_exit(result, level=_worker_plan[0])
     except Exception as error:
         row.update(outcome='error', detail=f'{type(error).__name__}: {error}')
     return row
@@ -61,7 +61,7 @@ def read_trace(replay_name):
 
 def run_level(name, pairs, workers, output, writer):
     started = perf_counter()
-    level = read_level(WAD, name)
+    level = read_level(WAD, name, holdout=name in HOLDOUT_LEVELS)
     navigation = Navigation(level)
     searched = set()
     status = ''
@@ -73,6 +73,10 @@ def run_level(name, pairs, workers, output, writer):
         status, outcome, diagnostic = 'No exit plan', 'no_plan', str(error)
     except PlanningBudgetExceeded as error:
         status, outcome, diagnostic = 'Planning limit reached', 'planning_limit', str(error)
+    except Exception as error:
+        if name not in HOLDOUT_LEVELS:
+            raise
+        status, outcome, diagnostic = 'Planning error', 'planning_error', f'{type(error).__name__}: {error}'
     planning_seconds = round(perf_counter() - started, 3)
 
     modes = {mode: [] for mode in MODES}
@@ -108,9 +112,13 @@ def print_table(summaries):
     print('|---|---:|---:|---:|---:|---:|---:|---:|---:|---|')
     for name, limit, counts, detail, seconds in summaries:
         values = [str(counts[mode][outcome]) for mode in MODES for outcome in COUNTED_OUTCOMES]
-        missing = '/'.join(str(counts[mode]['no_plan'] + counts[mode]['planning_limit']) for mode in MODES)
+        missing = '/'.join(str(sum(counts[mode][outcome] for outcome in
+                                   ('no_plan', 'planning_limit', 'planning_error'))) for mode in MODES)
         if detail:
-            reason = 'limit planowania' if counts[MODES[0]]['planning_limit'] else 'brak planu'
+            if counts[MODES[0]]['planning_error']:
+                reason = 'błąd planowania'
+            else:
+                reason = 'limit planowania' if counts[MODES[0]]['planning_limit'] else 'brak planu'
             missing += f' ({reason})'
         print('| ' + ' | '.join([name, f'{seconds:.3f}', str(limit or '—'), *values, missing]) + ' |')
     for name, _, counts, _, _ in summaries:
@@ -122,6 +130,7 @@ def print_table(summaries):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--workers', type=int, default=5)
+    parser.add_argument('--holdout', action='store_true', help='Run the one-time MAP06-MAP15 evaluation')
     args = parser.parse_args()
     if args.workers < 1:
         parser.error('--workers must be positive')
@@ -139,7 +148,7 @@ def main():
     with (output / 'results.csv').open('w', encoding='utf-8', newline='') as file:
         writer = csv.DictWriter(file, fieldnames=FIELDS)
         writer.writeheader()
-        for name in LEVELS:
+        for name in HOLDOUT_LEVELS if args.holdout else LEVELS:
             print(f'{name} ...', flush=True)
             summaries.append(run_level(name, pairs, args.workers, output, writer))
             file.flush()

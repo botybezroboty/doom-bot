@@ -15,6 +15,7 @@ import vizdoom
 
 ROOT = Path(__file__).resolve().parent
 LEVELS = tuple(f'MAP{number:02d}' for number in range(1, 6))
+HOLDOUT_LEVELS = tuple(f'MAP{number:02d}' for number in range(6, 16))
 LUMP_NAMES = (
     b'THINGS', b'LINEDEFS', b'SIDEDEFS', b'VERTEXES', b'SEGS',
     b'SSECTORS', b'NODES', b'SECTORS', b'REJECT', b'BLOCKMAP',
@@ -81,8 +82,8 @@ class Level:
     things: list
 
 
-def read_level(path, name):
-    if name not in LEVELS:
+def read_level(path, name, *, holdout=False):
+    if name not in (HOLDOUT_LEVELS if holdout else LEVELS):
         raise ValueError(f'Unsupported level: {name}')
     header = Struct('<4sII')
     entry = Struct('<II8s')

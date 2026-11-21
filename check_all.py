@@ -70,7 +70,7 @@ def check_artifacts(path, engine):
             raise RuntimeError(f'Missing recording {path.with_suffix(ext)}')
 
 
-def verify_exit(row):
+def verify_exit(row, *, level=None):
     """Replays the run and checks that the switch was used just before the end."""
     replay = REPLAYS / (row['replay'] + '.lmp')
     entries = [json.loads(line) for line in replay.with_suffix('.jsonl').read_text(encoding='utf-8').splitlines()]
@@ -82,7 +82,8 @@ def verify_exit(row):
     ticks = [x for x in entries[-6:-1] if x.get('type') == 'tic']
     from draw_level import EXITS, read_level
     wad = Path(vzd.install_path) / 'freedoom2.wad'
-    exits = [line for line in read_level(wad, name).lines if line.action in EXITS]
+    level = read_level(wad, name) if level is None else level
+    exits = [line for line in level.lines if line.action in EXITS]
     if not any(exit_action(line, ticks) for line in exits):
         raise RuntimeError(f'No exit action: {replay}')
     game = vzd.DoomGame()

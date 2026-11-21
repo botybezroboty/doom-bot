@@ -11,7 +11,8 @@ Ten sam bot ma przechodzić kolejne poziomy Freedoom 2 przez ViZDoom. Przejście
 
 ## Zakres i sprawdzanie
 
-- Rozwój i próby obejmują wyłącznie MAP01–MAP05. Pozostałych poziomów nie otwieramy, nie analizujemy ani nie uruchamiamy. Użytkownik sam sprawdzi na nich, czy bot radzi sobie poza poziomami używanymi podczas prac.
+- MAP01–MAP05 to poziomy używane do rozwoju. Na jednorazowy sprawdzian kończący część o nawigacji otwarto MAP06–MAP15. Drabinka `run_suite.py --holdout` używa na nich zamrożonego bota i planera z commita `990e80e`. Wyniki nie służą do wprowadzania poprawek.
+- MAP16–MAP32 pozostają zamknięte do następnego odcinka. Nie otwieramy ich, nie analizujemy ani nie uruchamiamy.
 - Na MAP01–MAP05 sprawdzamy ten sam kod na różnych seedach. Zapisujemy wynik i powtórkę każdej rozgrywki w `replays/`.
 - Limit gry w tikach wynosi `max(3500, ceil((szerokość + wysokość) / 2) + 120 * liczba_kroków)`. Szerokość i wysokość to rozpiętość współrzędnych wierzchołków poziomu w pliku WAD, a liczba kroków to liczba zaplanowanych działań w planie z akcjami. Prosta trasa ma zero takich kroków. Minimalny limit to 100 sekund gry przy 35 tikach na sekundę. Większy obszar i dodatkowe działania, takie jak dojazd windy, zwiększają limit. Oba tryby na danym poziomie mają ten sam limit.
 - Planer ma osobny budżet. Każdy z dwóch wariantów może sprawdzić do 256 stanów geometrii, czyli konfiguracji drzwi, podłóg i jednorazowych wyzwalaczy. Brak planu lub wyczerpanie budżetu oznacza brak startu, który raportujemy osobno od limitu czasu gry. Czas planowania w drabince obejmuje odczyt WAD-a i przygotowanie jednego planu dla wszystkich prób poziomu.
