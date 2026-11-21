@@ -6,10 +6,11 @@ import csv
 import argparse
 from pathlib import Path
 import numpy as np
-from bot import run
+from compare_planner import baseline
 
 
 def main():
+    run = baseline().run
     parser = argparse.ArgumentParser()
     parser.add_argument("--new-only", action="store_true")
     args = parser.parse_args()

@@ -58,6 +58,8 @@ START = '#75e893'
 EXIT = '#f5fbff'
 ROUTE = (88, 190, 255, 42)
 DAMAGE = (255, 111, 80, 155)
+PLAN = '#ffe377'
+ACTUAL = '#58beff'
 
 
 @dataclass(frozen=True)
@@ -188,7 +190,7 @@ def draw_traces(surface, project, traces):
     return hits
 
 
-def draw_level(name, level, path, traces=None):
+def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None):
     pygame.font.init()
     surface = pygame.Surface((1580, 1210))
     surface.fill(BACKGROUND)
@@ -200,8 +202,8 @@ def draw_level(name, level, path, traces=None):
         surface.blit(font.render(value, True, color), position)
 
     label(name, (37, 26), title)
-    label('Freedoom 2 / Bot routes and health loss' if traces else
-          'Freedoom 2 / Level geometry from WAD', (38, 84), text, MUTED)
+    label(run_caption or ('Freedoom 2 / Bot routes and health loss' if traces else
+                         'Freedoom 2 / Level geometry from WAD'), (38, 84), text, MUTED)
     area = pygame.Rect(28, 128, 1240, 1040)
     min_x, min_y = map(min, zip(*level.vertices))
     max_x, max_y = map(max, zip(*level.vertices))
@@ -239,7 +241,17 @@ def draw_level(name, level, path, traces=None):
     for color, a, b in highlights:
         pygame.draw.line(surface, color, a, b, 4)
 
-    hits = draw_traces(surface, project, traces) if traces else 0
+    if plan and len(plan) > 1:
+        pygame.draw.lines(surface, PLAN, False, [project(point) for point in plan], 5)
+    if plan is not None and traces:
+        rows, _ = traces[0]
+        actual = [project((row['x'], row['y'])) for row in rows]
+        if len(actual) > 1:
+            pygame.draw.lines(surface, ACTUAL, False, actual, 2)
+        if actual:
+            pygame.draw.circle(surface, ACTUAL, actual[-1], 6, 2)
+    elif traces:
+        hits = draw_traces(surface, project, traces)
     for point in switches:
         pygame.draw.rect(surface, SWITCH, pygame.Rect(point[0] - 4, point[1] - 4, 9, 9))
     for point in exits:
@@ -285,7 +297,14 @@ def draw_level(name, level, path, traces=None):
         else:
             pygame.draw.line(surface, color, (1307, y + 7), (1332, y + 7), 4)
         label(caption, (1344, y - 2), small)
-    if traces:
+    if plan is not None:
+        pygame.draw.line(surface, PLAN, (1307, 663), (1332, 663), 4)
+        label('Planned route', (1344, 654), small)
+        pygame.draw.line(surface, ACTUAL, (1307, 704), (1332, 704), 3)
+        label('Actual route', (1344, 695), small)
+        pygame.draw.circle(surface, ACTUAL, (1319, 745), 6, 2)
+        label('Last position', (1344, 736), small)
+    elif traces:
         label(f'{len(traces)} recorded games', (1307, 653))
         pygame.draw.line(surface, ROUTE[:3], (1307, 705), (1332, 705), 3)
         label('Player paths', (1344, 696), small)
@@ -296,6 +315,20 @@ def draw_level(name, level, path, traces=None):
     label('North up / Keys shown on skill 3', (38, 1178), small, MUTED)
     path.parent.mkdir(parents=True, exist_ok=True)
     pygame.image.save(surface, str(path))
+
+
+def draw_run(name, level, log_path):
+    with log_path.open(encoding='utf-8') as stream:
+        start, *rows, end = map(json.loads, stream)
+    if start['type'] != 'start' or end['type'] != 'end':
+        raise ValueError(f'Incomplete game log: {log_path}')
+    plan = start['route']
+    if rows and plan and not start.get('map'):
+        plan = [(rows[0]['x'], rows[0]['y']), *plan]
+    caption = f"Seed {start['seed']} / {end['outcome']} / {end['tic']} tics"
+    path = log_path.with_suffix('.png')
+    draw_level(name, level, path, [(rows, end)], plan=plan, run_caption=caption)
+    return path
 
 
 def main():

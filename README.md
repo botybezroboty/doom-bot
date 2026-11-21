@@ -86,11 +86,12 @@ Po kolei: seed, czyli numer gry, od którego zależy zachowanie potworów, potem
 explorer replays
 ```
 
-W folderze `replays` każda gra ma trzy pliki:
+W folderze `replays` każda gra obecnego bota ma cztery pliki.
 
 - `.mp4`: film z gry, otwórz go dwuklikiem,
 - `.lmp`: powtórka, z której gra odtworzy całe przejście,
-- `.jsonl`: dziennik, tik po tiku: co bot widział, gdzie stał, co zrobił, ile miał życia.
+- `.jsonl`: dziennik z planem początkowym, pozycją bota, akcjami i życiem w kolejnych tikach,
+- `.png`: plan początkowy w kolorze żółtym i faktyczna droga bota w kolorze niebieskim.
 
 Możesz podać kilka seedów naraz, na przykład `bot.py 1 5 1002`. Część numerów bot odrzuca, bo na Windowsie biblioteka obcina zbyt duże numery i różne seedy dawałyby tę samą grę. Wtedy po prostu podaj inny numer.
 
@@ -113,14 +114,7 @@ cd C:\doom-bot
 .\.venv\Scripts\python.exe draw_level.py MAP01 --seed-list seeds_reliability_heldout.json --output docs\map01-routes.png
 ```
 
-Trzecie polecenie wymaga kompletu 100 dzienników i powtórek obecnego bota w `replays/` dla seedów z podanej listy. Niebieskie linie pokazują rzeczywiste pozycje z dzienników. Kropki oznaczają spadki życia między kolejnymi odczytami. Przy końcu gry znacznik trafia na ostatnią zapisaną pozycję.
-
-Serię można odtworzyć w PowerShellu.
-
-```powershell
-$seeds = (Get-Content seeds_reliability_heldout.json -Raw | ConvertFrom-Json) | ForEach-Object { $_[0] }
-.\.venv\Scripts\python.exe bot.py @seeds
-```
+Trzecie polecenie odtwarza zbiorczą mapę z 100 dzienników i powtórek wersji z commita `19b387b`, jeśli są w `replays/`. Niebieskie linie pokazują rzeczywiste pozycje z dzienników. Kropki oznaczają spadki życia między kolejnymi odczytami. Przy końcu gry znacznik trafia na ostatnią zapisaną pozycję.
 
 ## Sprawdzenie wszystkiego jednym poleceniem
 
@@ -140,11 +134,7 @@ Otwiera okno, w którym przechodzisz MAP01 na klawiaturze i myszy, a program mie
 
 ## Zmień coś w bocie
 
-Bot to jeden plik, `bot.py`. Otwórz go w dowolnym edytorze, choćby w Notatniku. Trzy miejsca na początek:
-
-- `ROUTE_NEW` na górze pliku: trasa przez poziom jako lista punktów na mapie,
-- funkcja `combat`: do kogo bot celuje i kiedy strzela,
-- pętla w funkcji `run`: co bot robi w każdym tiku, w tym zasady dla beczek i strzelby.
+`navigation.py` wyznacza trasę od startu do wyjścia z geometrii WAD-a. `bot.py` steruje się po tej trasie, walczy i w razie zastoju ponawia planowanie z bieżącej pozycji. Planer przechodzi przez zwykłe drzwi otwierane ręcznie. Obsługa kluczy, wind i zdalnych przełączników wymaga dalszej pracy.
 
 Po zmianie puść bota na kilku seedach i porównaj wyniki ze starą wersją na tych samych seedach. Jedna gra nic nie mówi, bo potwory za każdym razem zachowują się inaczej.
 
@@ -158,7 +148,8 @@ Dwie rady z filmu: każ agentowi pytać o zgodę, zanim zrobi coś poza folderem
 
 | Plik | Co to jest |
 |---|---|
-| `bot.py` | bot do MAP01: trasa, walka, zbieranie, beczki |
+| `bot.py` | sterowanie botem, walka i zapis rozgrywki |
+| `navigation.py` | planowanie trasy z geometrii poziomu |
 | `defend_the_center.py` | pierwszy bot, na prostej arenie, i bot losowy do porównania |
 | `check_all.py` | jedno polecenie, które sprawdza oba |
 | `play_manually.py` | tryb, w którym grasz sam |

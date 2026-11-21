@@ -8,3 +8,6 @@ replays/*.jsonl
 replays/*.avi
 replays/*.mp4
 result-*.txt
+replays/map*_planner_*.png
+replays/map*_new_*.png
+replays/planner_*.csv
