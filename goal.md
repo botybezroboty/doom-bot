@@ -6,7 +6,7 @@ Ten sam bot ma przechodzić kolejne poziomy Freedoom 2 przez ViZDoom. Przejście
 
 - Bot jest skryptem regułowym w Pythonie, bez uczenia maszynowego i modeli AI podczas gry. Używa Freedooma 2 dołączonego do ViZDoom. Gra bez kodów i wyłączania potworów.
 - Przed rozgrywką bot może odczytać pełne dane wybranego poziomu z pliku gry, w tym geometrię i ściany, drzwi, klucze, windy, przełączniki, wyjścia oraz typy i początkowe pozycje potworów.
-- W trakcie gry jedynymi źródłami nowych informacji są obraz ekranu (w tym HUD), własna pozycja i kierunek patrzenia. Bot może pamiętać dane odczytane przed startem oraz wcześniejsze obserwacje. Bot nie dostaje etykiet obiektów, bezpośrednich zmiennych życia, amunicji czy ekwipunku ani bieżącego ukrytego stanu świata.
+- W trakcie gry bot może korzystać z obrazu ekranu, własnej pozycji i kierunku patrzenia. Gra może też przekazywać etykiety obiektów wyłącznie wtedy, gdy ich piksele faktycznie widać na ekranie (np. potwór, beczka, broń na podłodze), oraz odczyty HUD-u: życie, pancerz, amunicję i wybraną broń. Bot może pamiętać dane odczytane przed startem i wcześniejsze obserwacje. Pozostałe bieżące informacje spoza ekranu są zabronione, w tym pozycje niewidocznych przeciwników i stan ekwipunku, którego HUD nie pokazuje.
 - Współrzędne celów i tras bot wyznacza z danych poziomu i obserwacji. Żadnych ręcznie wpisanych punktów, tras, wyjątków ani reguł działania dla konkretnego poziomu. Bot nie odtwarza zapisanej sekwencji ruchów.
 
 ## Zakres i sprawdzanie
