@@ -103,6 +103,25 @@ cd C:\doom-bot
 .\.venv\Scripts\python.exe bot.py 1002
 ```
 
+## Mapy poziomów i trasy bota
+
+`draw_level.py` zapisuje PNG na podstawie wybranego poziomu z dołączonego Freedooma 2. Korzysta z Pygame w `.venv` i przy samym rysowaniu nie uruchamia gry.
+
+```powershell
+.\.venv\Scripts\python.exe draw_level.py MAP01 --output docs\map01.png
+.\.venv\Scripts\python.exe draw_level.py MAP02 --output docs\map02.png
+.\.venv\Scripts\python.exe draw_level.py MAP01 --seed-list seeds_reliability_heldout.json --output docs\map01-routes.png
+```
+
+Trzecie polecenie wymaga kompletu 100 dzienników i powtórek obecnego bota w `replays/` dla seedów z podanej listy. Niebieskie linie pokazują rzeczywiste pozycje z dzienników. Kropki oznaczają spadki życia między kolejnymi odczytami. Przy końcu gry znacznik trafia na ostatnią zapisaną pozycję.
+
+Serię można odtworzyć w PowerShellu.
+
+```powershell
+$seeds = (Get-Content seeds_reliability_heldout.json -Raw | ConvertFrom-Json) | ForEach-Object { $_[0] }
+.\.venv\Scripts\python.exe bot.py @seeds
+```
+
 ## Sprawdzenie wszystkiego jednym poleceniem
 
 ```powershell
