@@ -19,7 +19,7 @@ import vizdoom as vzd
 from defend_the_center import precise_timer
 from draw_level import LEVELS, draw_run, read_level
 from navigation import Navigation
-from progression import Progression
+from progression import PlanningBudgetExceeded, Progression
 from video import Video
 
 ROOT = Path(__file__).resolve().parent
@@ -31,18 +31,33 @@ MONSTERS = {
 }
 
 
+class RouteUnavailable(ValueError):
+    """The planner exhausted its modeled alternatives without reaching an exit."""
+
+
 @cache
-def load_route(name):
+def load_route(name, geometry_limit=None):
     level = read_level(WAD, name)
     navigation = Navigation(level)
+    return level, navigation, find_route(name, level, navigation, geometry_limit)
+
+
+def find_route(name, level, navigation, geometry_limit=None, visited=None):
     route = navigation.plan()
     if route is None:
-        route = Progression(level).plan()
+        budget_error = None
+        for extended in (False, True):
+            try:
+                route = Progression(level, extended_lifts=extended, geometry_limit=geometry_limit).plan(visited)
+            except PlanningBudgetExceeded as error:
+                budget_error = error
+            if route is not None:
+                break
         if route is None:
-            route = Progression(level, extended_lifts=True).plan()
-            if route is None:
-                raise ValueError(f'No walkable route to an exit in {name}')
-    return level, navigation, route
+            if budget_error is not None:
+                raise budget_error
+            raise RouteUnavailable(f'No walkable route to an exit in {name}')
+    return route
 
 
 def angle_error(position, angle, target):
@@ -242,16 +257,22 @@ class StepController:
         return steer(position, angle, action.target, tick), action.target, True
 
 
-def run(seed, version='new', *, level_name='MAP01', monsters=True):
+def level_tic_limit(level, route):
+    width, height = (max(axis) - min(axis) for axis in zip(*level.vertices))
+    actions = len(route) if isinstance(route, tuple) else 0
+    return max(TIC_LIMIT, math.ceil((width + height) / 2) + 120 * actions)
+
+
+def run(seed, version='new', *, level_name='MAP01', monsters=True, prepared=None, report=True):
     if version != 'new':
         raise ValueError('Use compare_planner.py to run the archived fixed-route bot')
     engine_seed = int(np.random.RandomState(seed).randint(0, 2**32, dtype=np.uint32))
     if not 0 < engine_seed < 2**31 - 1:
         raise ValueError(f'Seed {seed} makes Windows truncate the engine seed')
-    level, navigation, initial_route = load_route(level_name)
+    level, navigation, initial_route = prepared if prepared is not None else load_route(level_name)
     route = initial_route
     controller = StepController(route) if isinstance(route, tuple) else None
-    limit = 3 * TIC_LIMIT if controller else TIC_LIMIT
+    limit = level_tic_limit(level, route)
     folder = ROOT / 'replays'
     folder.mkdir(exist_ok=True)
     mode = 'planner' if monsters else 'planner_nomons'
@@ -405,7 +426,8 @@ def run(seed, version='new', *, level_name='MAP01', monsters=True):
     if int.from_bytes(data[offset:offset + 4], 'big') != engine_seed:
         raise RuntimeError("The replay's seed differs from the expected one")
     draw_run(level_name, level, path.with_suffix('.jsonl'))
-    print(seed, outcome, elapsed, path.name, flush=True)
+    if report:
+        print(seed, outcome, elapsed, path.name, flush=True)
     return {'version': version, 'seed': seed, 'engine_seed': engine_seed,
             'outcome': outcome, 'tics': elapsed, 'replay': path.name}
 

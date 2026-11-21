@@ -11,3 +11,4 @@ result-*.txt
 replays/map*_planner_*.png
 replays/map*_new_*.png
 replays/planner_*.csv
+replays/suite_*/

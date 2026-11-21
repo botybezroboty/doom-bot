@@ -122,6 +122,14 @@ Opcja `--action-plan` pokazuje kolejność działań przed startem. Opcja `--see
 ## Sprawdzenie wszystkiego jednym poleceniem
 
 ```powershell
+.\.venv\Scripts\python.exe run_suite.py
+```
+
+Polecenie sprawdza MAP01–MAP05 po 20 razy z potworami i bez nich na wspólnych seedach. Wypisuje tabelę, a w nowym katalogu `replays/suite_*/` zapisuje szczegółowe CSV, listę seedów i po jednym PNG na poziom. Obok tras i ubytków życia obraz zaznacza koniec gry po zgonie lub limicie czasu. Zastój to co najmniej 35 prób ruchu w oknie 105 tików, podczas którego bot oddalił się o najwyżej 24 jednostki od początku okna. Jeśli gra nie startuje, obraz pokazuje obszar dostępny w początkowej geometrii, dalsze obszary rozpatrzone podczas planowania i bariery na granicy. Zasady limitów są w [goal.md](goal.md).
+
+Dotychczasowe sprawdzenie MAP01 z testami celowania jest dostępne osobno.
+
+```powershell
 .\.venv\Scripts\python.exe check_all.py
 ```
 

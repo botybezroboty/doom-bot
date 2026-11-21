@@ -162,7 +162,20 @@ def read_traces(directory, name, seed_list):
     return traces
 
 
-def draw_traces(surface, project, traces):
+def trajectory_segments(rows):
+    """Split sampled motion at jumps such as teleportation."""
+    segment = []
+    for row in rows:
+        point = row['x'], row['y']
+        if segment and math.dist(segment[-1], point) > 128:
+            yield segment
+            segment = []
+        segment.append(point)
+    if segment:
+        yield segment
+
+
+def draw_traces(surface, project, traces, route_color=ROUTE):
     bounds = surface.get_clip()
     layer = pygame.Surface(surface.get_size(), pygame.SRCALPHA)
     damage_layer = layer.copy()
@@ -170,10 +183,10 @@ def draw_traces(surface, project, traces):
     damage_layer.set_clip(bounds)
     hits = 0
     for rows, end in traces:
-        points = [project((row['x'], row['y'])) for row in rows]
         layer.fill((0, 0, 0, 0))
-        if len(points) > 1:
-            pygame.draw.lines(layer, ROUTE, False, points, 2)
+        for segment in trajectory_segments(rows):
+            if len(segment) > 1:
+                pygame.draw.lines(layer, route_color, False, [project(point) for point in segment], 2)
         surface.blit(layer, (0, 0))
         for before, after in pairwise(rows + [end]):
             lost = max(0, before['health']) - max(0, after['health'])
@@ -190,7 +203,7 @@ def draw_traces(surface, project, traces):
     return hits
 
 
-def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None, steps=()):
+def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None, steps=(), overlay=None):
     pygame.font.init()
     trace_caption_y = max(1137, 695 + 21 * len(steps))
     height = max(1210, trace_caption_y + 73)
@@ -243,7 +256,9 @@ def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None, s
     for color, a, b in highlights:
         pygame.draw.line(surface, color, a, b, 4)
 
-    if steps:
+    if overlay:
+        overlay.paint(surface, project)
+    elif steps:
         for step in steps:
             if len(step['segment']) > 1:
                 pygame.draw.lines(surface, PLAN, False,
@@ -252,11 +267,11 @@ def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None, s
         pygame.draw.lines(surface, PLAN, False, [project(point) for point in plan], 5)
     if plan is not None and traces:
         rows, _ = traces[0]
-        actual = [project((row['x'], row['y'])) for row in rows]
-        if len(actual) > 1:
-            pygame.draw.lines(surface, ACTUAL, False, actual, 2)
-        if actual:
-            pygame.draw.circle(surface, ACTUAL, actual[-1], 6, 2)
+        for segment in trajectory_segments(rows):
+            if len(segment) > 1:
+                pygame.draw.lines(surface, ACTUAL, False, [project(point) for point in segment], 2)
+        if rows:
+            pygame.draw.circle(surface, ACTUAL, project((rows[-1]['x'], rows[-1]['y'])), 6, 2)
     elif traces:
         hits = draw_traces(surface, project, traces)
     for point in switches:
@@ -322,7 +337,9 @@ def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None, s
         else:
             pygame.draw.line(surface, color, (1307, y + 7), (1332, y + 7), 4)
         label(caption, (1344, y - 2), small)
-    if steps:
+    if overlay:
+        overlay.legend(surface, label, small)
+    elif steps:
         label('Planned actions', (1307, 646))
         for number, step in enumerate(steps, 1):
             y = 680 + (number - 1) * 21

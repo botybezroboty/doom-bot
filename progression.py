@@ -18,6 +18,10 @@ NEXT_FLOOR = {18, 20, 22, 47, 68, 69, 95, 119, 128, 129, 130, 131, 132}
 RAISE_FIXED = {14: 32, 15: 24, 58: 24, 59: 24, 66: 24, 67: 32, 92: 24, 93: 24, 140: 512}
 
 
+class PlanningBudgetExceeded(ValueError):
+    """The planner has reached the requested limit on geometry states."""
+
+
 def midpoint(line):
     return tuple((a + b) / 2 for a, b in zip(line.start, line.end))
 
@@ -91,9 +95,10 @@ class Geometry:
 
 
 class Progression:
-    def __init__(self, level, *, extended_lifts=False):
+    def __init__(self, level, *, extended_lifts=False, geometry_limit=None):
         self.level = level
         self.extended_lifts = extended_lifts
+        self.geometry_limit = geometry_limit
         self.base = Navigation(level, manual=False)
         self.geometries = {(frozenset(), frozenset()): Geometry(self.base)}
         self.boundaries = [[] for _ in level.sectors]
@@ -231,6 +236,8 @@ class Progression:
     def geometry(self, opened, floors):
         key = opened, floors
         if key not in self.geometries:
+            if self.geometry_limit is not None and len(self.geometries) >= self.geometry_limit:
+                raise PlanningBudgetExceeded(f'Planning reached {self.geometry_limit} geometry states')
             self.geometries[key] = Geometry(Navigation(
                 self.level, opened, manual=False, floor_changes=floors))
         return self.geometries[key]
@@ -246,7 +253,7 @@ class Progression:
                     options.setdefault(cell, (offset(line, -32 * side), line))
         return options
 
-    def plan(self):
+    def plan(self, visited=None):
         origin = self.base.start
         starts = self.base.nearby_cells(origin, 20)
         if not starts:
@@ -256,6 +263,7 @@ class Progression:
         priority_queue = []
         order = count()
         scheduled = set()
+        reported_regions = set()
 
         def enqueue(transition):
             (keys, doors, floors, cell), position, steps = transition
@@ -279,6 +287,9 @@ class Progression:
             if not nav.valid(*cell):
                 continue
             region = geometry.region(cell)
+            if visited is not None and (doors, floors, region) not in reported_regions:
+                reported_regions.add((doors, floors, region))
+                visited.update(point for point, component in geometry.regions.items() if component == region)
             goals = {goal: value for goal, value in self.exit_options(nav).items()
                      if geometry.region(goal) == region}
             if goals:
