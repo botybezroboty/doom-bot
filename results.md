@@ -1,3 +1,21 @@
+# MAP02 — plan działań z WAD-a
+
+Planer wyznaczył [21 kroków](docs/map02-action-plan.png). Najpierw otwiera dojście do wschodniej windy i bierze czerwony klucz. Używa czerwonego przełącznika, jedzie zachodnią windą po niebieski klucz i używa niebieskiego przełącznika. Schodzi po żółty klucz, wraca teleportem, otwiera zamki i uruchamia wyjście.
+
+Oba tryby MAP02 używają tej samej listy 20 seedów i tego samego planu. Limit dla planu z akcjami to 10 500 tików. Odtworzenie powtórek potwierdziło zgłoszone wyjścia. Każda gra ma LMP, MP4, JSONL i PNG w `replays/`. [Seedy MAP02](seeds_map02_actions.json) · [Wyniki 40 gier](results_map02_actions.csv)
+
+| Poziom i tryb | Wyjścia | Zgony | Limity | Mediana ukończeń |
+|---|---:|---:|---:|---:|
+| MAP02 z potworami | 0/20 | 20 | 0 | — |
+| MAP02 bez potworów, test trasy | 20/20 | 0 | 0 | 3349 tików |
+| MAP01 z potworami | 99/100 | 1 | 0 | 1221 tików |
+
+W grach MAP02 z potworami bot ginął po 267–449 tikach. W 9 grach ostatnim odnotowanym krokiem było dojście do zwykłych drzwi, a w 11 dojście do przełącznika zdalnych drzwi. Żaden nie dotarł do pierwszego klucza.
+
+Na MAP01 powtórka na [tych samych 100 seedach](seeds_planner.json) dała identyczny wynik i czas każdej gry jak poprzedni planer, łącznie z pojedynczym zgonem. [Tabela regresji MAP01](results_map01_actions.csv)
+
+Dodatkowa analiza samego WAD-a nie znalazła pełnej trasy dla MAP03 i MAP04. Na MAP05 przerwałem próbę planowania po 55 sekundach bez wyniku. Te trzy poziomy nie były uruchamiane w silniku.
+
 # MAP02 — próba planera bez zmian
 
 Wersja z commita `c2cf967` na 20 różnych seedach zatrzymała się przed uruchomieniem ViZDoom. Wszystkie próby zwróciły `No walkable route to an exit in MAP02`. Plan powstaje przed startem i nie zależy od potworów, więc ich wyłączenie niczego by tu nie zmieniło. Wynik próby dojścia to 0/20 znalezionych tras. Przeżywalność jest niezmierzona, bo silnik nie rozpoczął żadnej gry. [Wyniki prób](results_map02_planner.csv)

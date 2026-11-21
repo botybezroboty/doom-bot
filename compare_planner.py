@@ -14,7 +14,7 @@ import numpy as np
 import vizdoom
 
 from check_all import check_artifacts, recorded_seed, verify_exit
-from draw_level import draw_run, read_level
+from draw_level import LEVELS, draw_run, read_level
 
 ROOT = Path(__file__).resolve().parent
 BASELINE = '19b387b'
@@ -59,21 +59,21 @@ def baseline():
 
 
 @cache
-def map01():
-    return read_level(Path(vizdoom.install_path) / 'freedoom2.wad', 'MAP01')
+def map_geometry(name):
+    return read_level(Path(vizdoom.install_path) / 'freedoom2.wad', name)
 
 
 def run_pair(job):
-    side, seed, engine = job
+    side, seed, engine, name = job
     if side == 'baseline':
         result = baseline().run(seed)
     else:
         from bot import run
-        result = run(seed)
+        result = run(seed, level_name=name, monsters=side != 'planner_nomons')
     replay = ROOT / 'replays' / f"{result['replay']}.lmp"
     check_artifacts(replay, engine)
     if side == 'baseline':
-        draw_run('MAP01', map01(), replay.with_suffix('.jsonl'))
+        draw_run(name, map_geometry(name), replay.with_suffix('.jsonl'))
     if not replay.with_suffix('.png').is_file():
         raise RuntimeError(f'Missing route image for {replay}')
     if result['outcome'] == 'exit':
@@ -91,6 +91,8 @@ def main():
     run.add_argument('seeds', type=Path)
     run.add_argument('output', type=Path)
     run.add_argument('--workers', type=int, default=5)
+    run.add_argument('--map', choices=LEVELS, default='MAP01')
+    run.add_argument('--both-modes', action='store_true', help='Also run a route-only series without monsters')
     args = parser.parse_args()
     if args.command == 'seeds':
         with args.output.open('x', encoding='utf-8') as stream:
@@ -101,9 +103,12 @@ def main():
     from hidden_desktop import run_on_hidden_desktop
     run_on_hidden_desktop()
     pairs = json.loads(args.seeds.read_text(encoding='utf-8'))
-    if len(pairs) != 100 or any(len(set(column)) != 100 for column in zip(*pairs)):
-        parser.error('Expected 100 distinct input and engine seeds')
-    jobs = [(args.side, seed, engine) for seed, engine in pairs]
+    if not pairs or any(len(set(column)) != len(pairs) for column in zip(*pairs)):
+        parser.error('Expected distinct input and engine seeds')
+    if args.side == 'baseline' and (args.map != 'MAP01' or args.both_modes):
+        parser.error('The archived baseline only supports MAP01 with monsters')
+    sides = (args.side, 'planner_nomons') if args.both_modes else (args.side,)
+    jobs = [(side, seed, engine, args.map) for seed, engine in pairs for side in sides]
     with (args.output.open('x', encoding='utf-8', newline='') as stream,
           ProcessPoolExecutor(max_workers=args.workers) as pool):
         writer = csv.DictWriter(stream, fieldnames=FIELDS)

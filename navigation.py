@@ -26,7 +26,7 @@ class Route:
 
 
 class Navigation:
-    def __init__(self, level):
+    def __init__(self, level, opened=(), *, manual=True, floor_changes=()):
         self.start = next((x, y) for x, y, _, kind, _ in level.things if kind == 1)
         self.exits = [line for line in level.lines if line.action in EXITS]
         self.origin = tuple(min(axis) - GRID for axis in zip(*level.vertices))
@@ -38,10 +38,13 @@ class Navigation:
             line.back for line in level.lines
             if line.action in MANUAL_DOORS and line.action not in LOCKS and line.back is not None
         }
-        locked = {line.back for line in level.lines if line.action in LOCKS and line.back is not None}
-        self.doors -= locked
+        locked = {line.back for line in level.lines if line.action in MANUAL_DOORS
+                  and line.action in LOCKS and line.back is not None}
+        self.doors = ((self.doors - locked) if manual else set()) | set(opened)
         # A player's footprint bridges a narrow trench between level floors.
         self.floors = self.walking_floors(level)
+        for sector, floor in floor_changes:
+            self.floors[sector] = floor
         for line in level.lines:
             if self.is_barrier(line, level.sectors):
                 self.add_barrier(line.start, line.end)
@@ -149,11 +152,28 @@ class Navigation:
         goals = self.approach_cells()
         if not starts or not goals:
             return None
+        result = self.path(position, starts[0], goals)
+        if result is None:
+            return None
+        points, cell = result
+        aim, line = goals[cell]
+        return Route(points, aim, line)
+
+    def neighbors(self, cell):
+        x, y = cell
+        for dx, dy in NEIGHBORS:
+            nx, ny = x + dx, y + dy
+            if not self.valid(nx, ny):
+                continue
+            if dx and dy and (not self.valid(nx, y) or not self.valid(x, ny)):
+                continue
+            yield (nx, ny), math.hypot(dx, dy)
+
+    def path(self, position, start, goals):
 
         def estimate(cell):
             return min(math.dist(cell, goal) for goal in goals)
 
-        start = starts[0]
         todo = [(estimate(start), 0.0, start)]
         costs = {start: 0.0}
         previous = {}
@@ -162,22 +182,15 @@ class Navigation:
             if cost != costs[cell]:
                 continue
             if cell in goals:
-                aim, line = goals[cell]
                 path = [cell]
                 while path[-1] in previous:
                     path.append(previous[path[-1]])
                 points = [position, *(self.to_point(step) for step in reversed(path[:-1]))]
-                return Route(tuple(self.simplify(points)), aim, line)
-            x, y = cell
-            for dx, dy in NEIGHBORS:
-                nx, ny = x + dx, y + dy
-                if not self.valid(nx, ny):
-                    continue
-                if dx and dy and (not self.valid(nx, y) or not self.valid(x, ny)):
-                    continue
+                return tuple(self.simplify(points)), cell
+            for neighbor, distance in self.neighbors(cell):
+                nx, ny = neighbor
                 clearance = float(self.clearance[ny, nx])
-                price = math.hypot(dx, dy) * (1 + max(0, 32 - clearance) / 28)
-                neighbor = (nx, ny)
+                price = distance * (1 + max(0, 32 - clearance) / 28)
                 next_cost = cost + price
                 if next_cost < costs.get(neighbor, math.inf):
                     costs[neighbor] = next_cost

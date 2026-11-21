@@ -19,6 +19,7 @@ import vizdoom as vzd
 from defend_the_center import precise_timer
 from draw_level import LEVELS, draw_run, read_level
 from navigation import Navigation
+from progression import Progression
 from video import Video
 
 ROOT = Path(__file__).resolve().parent
@@ -36,7 +37,11 @@ def load_route(name):
     navigation = Navigation(level)
     route = navigation.plan()
     if route is None:
-        raise ValueError(f'No walkable route to an exit in {name}')
+        route = Progression(level).plan()
+        if route is None:
+            route = Progression(level, extended_lifts=True).plan()
+            if route is None:
+                raise ValueError(f'No walkable route to an exit in {name}')
     return level, navigation, route
 
 
@@ -64,6 +69,17 @@ def aim_at(label, speed=0):
     return [speed, turn, 1, 0, int(label.x <= 160 < label.x + label.width)]
 
 
+def fight_on_route(cmd, enemies, stalled):
+    """Shoot when a threat crosses the view. Stop to clear a nearby blocker."""
+    centered = [label for label in enemies if label.x <= 160 < label.x + label.width]
+    close = [label for label in enemies if label.width >= 20 and abs(label_error(label)) < 48]
+    if stalled and close:
+        return aim_at(min(close, key=lambda label: abs(label_error(label)) / label.width))
+    if centered and abs(cmd[1]) <= 8:
+        cmd[4] = 1
+    return cmd
+
+
 def follow_route(navigation, route, waypoint, position):
     points = route.points
     while waypoint < len(points) - 1 and math.dist(position, points[waypoint]) < 16:
@@ -75,7 +91,158 @@ def follow_route(navigation, route, waypoint, position):
     return waypoint
 
 
-def run(seed, version='new', *, level_name='MAP01'):
+def describe_plan(route):
+    if not isinstance(route, tuple):
+        plan = [*route.points, route.exit_point] if route.exit_line.action in {11, 51} else route.points
+        return plan, []
+    steps = []
+    for step in route:
+        action = step.action
+        segment = list(step.points)
+        if action.kind == 'lift':
+            segment.extend(step.board_path)
+            segment.extend((action.board, action.destination))
+        elif action.kind in {'key', 'cross', 'teleport', 'walk_exit'}:
+            segment.append(action.target)
+        point = action.target if action.kind != 'teleport' else tuple(
+            (a + b) / 2 for a, b in zip(action.approach, action.target))
+        steps.append({'label': action.label, 'point': point, 'segment': segment})
+    return [point for step in steps for point in step['segment']], steps
+
+
+class StepController:
+    def __init__(self, steps):
+        self.steps = steps
+        self.index = 0
+        self.waypoint = min(1, len(steps[0].points) - 1)
+        self.phase = 'approach'
+        self.activated = 0
+        self.last_bump = -100
+        self.progress_tick = 0
+        self.progress_position = steps[0].points[0]
+        self.previous_position = steps[0].points[0]
+        self.board_waypoint = 0
+        self.route = steps[0]
+
+    def advance(self, position, tick):
+        if self.index < len(self.steps) - 1:
+            self.index += 1
+            self.route = self.steps[self.index]
+            self.waypoint = min(1, len(self.route.points) - 1)
+            self.phase = 'approach'
+            self.progress_tick, self.progress_position = tick, position
+
+    def control(self, position, height, angle, tick):
+        velocity = tuple(value - previous for value, previous in zip(position, self.previous_position))
+        self.previous_position = position
+        speed = math.hypot(*velocity)
+
+        def move(target, precise=False):
+            cmd = steer(position, angle, target, tick)
+            cmd[3] = 0
+            if precise:
+                distance = math.dist(position, target)
+                cmd[0] = min(cmd[0], max(5, distance * 0.42))
+                if speed > max(0.9, distance * 0.16):
+                    heading = math.radians(angle)
+                    forward_speed = velocity[0] * math.cos(heading) + velocity[1] * math.sin(heading)
+                    if forward_speed > 0.8:
+                        cmd[0] = -min(45, forward_speed * 10)
+            return cmd, target, False
+
+        step = self.route
+        action = step.action
+        if self.phase == 'approach':
+            if math.dist(position, self.progress_position) >= 30:
+                self.progress_tick, self.progress_position = tick, position
+            if tick - self.progress_tick >= 130:
+                nav = step.navigation
+                starts = nav.nearby_cells(position, 24)
+                if starts:
+                    found = nav.path(position, starts[0], {nav.to_cell(step.points[-1])})
+                    if found:
+                        self.route = step = type(step)(action, found[0], nav, step.board_path)
+                        self.waypoint = min(1, len(step.points) - 1)
+                self.progress_tick, self.progress_position = tick, position
+            self.waypoint = follow_route(step.navigation, step, self.waypoint, position)
+            target = step.points[self.waypoint]
+            last = self.waypoint == len(step.points) - 1
+            if not last or math.dist(position, target) > 12 or speed > 1.4:
+                cmd, _, _ = move(target, precise=last)
+                if (tick - self.progress_tick >= 20 and tick - self.last_bump >= 72
+                        and math.dist(position, target) >= 18 and abs(angle_error(position, angle, target)) < 14):
+                    cmd[3] = 1
+                    self.last_bump = tick
+                return cmd, target, False
+            self.phase = 'activate'
+
+        if action.kind == 'key':
+            close = math.dist(position, action.target) <= 13
+            correct_floor = action.floor is None or abs(height - action.floor) <= 24
+            if close and correct_floor:
+                self.advance(position, tick)
+            return steer(position, angle, action.target, tick), action.target, True
+
+        if action.kind in {'use', 'shoot', 'exit'}:
+            cmd = steer(position, angle, action.target, tick, exit_switch=True)
+            if math.dist(position, action.target) > 60:
+                if self.phase == 'activate':
+                    self.phase = 'approach'
+                    return move(step.points[-1], precise=True)
+                cmd[3] = 0
+            if action.kind != 'exit' and self.phase == 'wait':
+                cmd[3] = 0
+            if action.kind == 'shoot':
+                cmd[3], cmd[4] = 0, cmd[3]
+            if self.phase == 'activate' and (cmd[3] or cmd[4]) and action.kind != 'exit':
+                self.phase, self.activated = 'wait', tick
+            if self.phase == 'wait' and tick - self.activated >= 18:
+                self.advance(position, tick)
+            return cmd, action.target, True
+
+        if action.kind == 'lift':
+            if self.phase == 'activate':
+                if action.walk_trigger:
+                    cmd, _, _ = move(action.target)
+                    triggered = math.dist(position, action.target) <= 15
+                else:
+                    cmd = steer(position, angle, action.target, tick, exit_switch=True)
+                    triggered = cmd[3]
+                if triggered:
+                    self.phase = 'to_lift' if step.board_path else 'board'
+                    self.activated, self.board_waypoint = tick, 0
+                return cmd, action.target, True
+            if self.phase == 'to_lift':
+                point = step.board_path[self.board_waypoint]
+                if math.dist(position, point) <= 13:
+                    if self.board_waypoint < len(step.board_path) - 1:
+                        self.board_waypoint += 1
+                        point = step.board_path[self.board_waypoint]
+                    else:
+                        self.phase, self.activated = 'board', tick
+                cmd, _, _ = move(point)
+                return cmd, point, True
+            if self.phase == 'board':
+                if math.dist(position, action.board) <= 13:
+                    self.phase = 'ride'
+                elif tick - self.activated >= 150:
+                    self.phase = 'activate'
+                cmd, _, _ = move(action.board, precise=True)
+                return cmd, action.board, True
+            if self.phase == 'ride' and height < action.floor - 12:
+                return [0, 0, 1, 0, 0], action.board, True
+            self.phase = 'leave'
+            if math.dist(position, action.destination) <= 13:
+                self.advance(position, tick)
+            return steer(position, angle, action.destination, tick), action.destination, True
+
+        landing = action.destination or action.target
+        if math.dist(position, landing) <= 16 and action.kind != 'walk_exit':
+            self.advance(position, tick)
+        return steer(position, angle, action.target, tick), action.target, True
+
+
+def run(seed, version='new', *, level_name='MAP01', monsters=True):
     if version != 'new':
         raise ValueError('Use compare_planner.py to run the archived fixed-route bot')
     engine_seed = int(np.random.RandomState(seed).randint(0, 2**32, dtype=np.uint32))
@@ -83,9 +250,12 @@ def run(seed, version='new', *, level_name='MAP01'):
         raise ValueError(f'Seed {seed} makes Windows truncate the engine seed')
     level, navigation, initial_route = load_route(level_name)
     route = initial_route
+    controller = StepController(route) if isinstance(route, tuple) else None
+    limit = 3 * TIC_LIMIT if controller else TIC_LIMIT
     folder = ROOT / 'replays'
     folder.mkdir(exist_ok=True)
-    path = folder / f'{level_name.lower()}_planner_{seed}_{datetime.now():%Y%m%d_%H%M%S_%f}'
+    mode = 'planner' if monsters else 'planner_nomons'
+    path = folder / f'{level_name.lower()}_{mode}_{seed}_{datetime.now():%Y%m%d_%H%M%S_%f}'
     game = vzd.DoomGame()
     game.set_doom_game_path(str(WAD))
     game.set_doom_map(level_name)
@@ -97,16 +267,21 @@ def run(seed, version='new', *, level_name='MAP01'):
     game.set_render_hud(True)
     game.set_render_minimal_hud(False)
     game.set_labels_buffer_enabled(True)
-    game.set_episode_timeout(TIC_LIMIT)
+    game.set_episode_timeout(limit)
+    if not monsters:
+        game.add_game_args('-nomonsters')
     game.set_available_buttons([
         vzd.Button.MOVE_FORWARD_BACKWARD_DELTA, vzd.Button.TURN_LEFT_RIGHT_DELTA,
         vzd.Button.SPEED, vzd.Button.USE, vzd.Button.ATTACK, vzd.Button.SELECT_WEAPON3,
     ])
-    game.set_available_game_variables([
+    variables = [
         vzd.GameVariable.POSITION_X, vzd.GameVariable.POSITION_Y, vzd.GameVariable.ANGLE,
         vzd.GameVariable.HEALTH, vzd.GameVariable.ARMOR, vzd.GameVariable.SELECTED_WEAPON_AMMO,
         vzd.GameVariable.WEAPON3, vzd.GameVariable.AMMO3, vzd.GameVariable.SELECTED_WEAPON,
-    ])
+    ]
+    if controller:
+        variables.append(vzd.GameVariable.POSITION_Z)
+    game.set_available_game_variables(variables)
     video = None
     try:
         game.init()
@@ -117,39 +292,43 @@ def run(seed, version='new', *, level_name='MAP01'):
             def record(row):
                 log.write(json.dumps(row, separators=(',', ':')) + '\n')
 
-            planned = [*route.points, route.exit_point] if route.exit_line.action in {11, 51} else route.points
+            planned, plan_steps = describe_plan(route)
             record({'type': 'start', 'seed': seed, 'engine_seed': engine_seed, 'skill': 3,
-                    'version': version, 'map': level_name, 'route': planned})
-            waypoint = min(1, len(route.points) - 1)
+                    'version': version, 'map': level_name, 'route': planned, 'plan_steps': plan_steps,
+                    'monsters': monsters, 'limit': limit})
+            waypoint = 0 if controller else min(1, len(route.points) - 1)
             elapsed = 0
             barrel_attempts = {}
             blast_until = 0
             gun_cooldown = 0
             gun_chase = 0
             progress_tick = 0
-            progress_position = route.points[0]
+            progress_position = navigation.start
             while not game.is_episode_finished() and not game.is_player_dead():
                 state = game.get_state()
-                x, y, angle, health, armor, ammo, shotgun, shells, weapon = state.game_variables
+                x, y, angle, health, armor, ammo, shotgun, shells, weapon, *extra = state.game_variables
                 position = (x, y)
                 tick = game.get_episode_time()
 
-                if math.dist(position, progress_position) >= 36:
-                    progress_position, progress_tick = position, tick
-                if tick - progress_tick >= 160:
-                    updated = navigation.plan(position)
-                    if updated is not None:
-                        route = updated
-                        waypoint = min(1, len(route.points) - 1)
-                    progress_position, progress_tick = position, tick
-
-                waypoint = follow_route(navigation, route, waypoint, position)
-                target = route.points[waypoint]
-                using_exit = (route.exit_line.action in {11, 51} and waypoint == len(route.points) - 1
-                              and math.dist(position, target) <= 16)
-                if using_exit:
-                    target = route.exit_point
-                cmd = steer(position, angle, target, tick, exit_switch=using_exit)
+                if controller:
+                    cmd, target, using_exit = controller.control(position, extra[0], angle, tick)
+                    waypoint = controller.waypoint
+                else:
+                    if math.dist(position, progress_position) >= 36:
+                        progress_position, progress_tick = position, tick
+                    if tick - progress_tick >= 160:
+                        updated = navigation.plan(position)
+                        if updated is not None:
+                            route = updated
+                            waypoint = min(1, len(route.points) - 1)
+                        progress_position, progress_tick = position, tick
+                    waypoint = follow_route(navigation, route, waypoint, position)
+                    target = route.points[waypoint]
+                    using_exit = (route.exit_line.action in {11, 51} and waypoint == len(route.points) - 1
+                                  and math.dist(position, target) <= 16)
+                    if using_exit:
+                        target = route.exit_point
+                    cmd = steer(position, angle, target, tick, exit_switch=using_exit)
 
                 visible = [label for label in state.labels if label.width > 0
                            and (state.labels_buffer == label.value).any()]
@@ -175,9 +354,12 @@ def run(seed, version='new', *, level_name='MAP01'):
                     if cmd[4]:
                         blast_until = tick + 35
                 elif not using_exit and enemies and ammo > 0:
-                    enemy = min(enemies, key=lambda label: (abs(label_error(label)) / label.width, -label.width))
-                    cmd = aim_at(enemy, speed=35 if enemy.width < 18 else 0)
-                elif not using_exit and not shotgun and tick >= gun_cooldown:
+                    if controller:
+                        cmd = fight_on_route(cmd, enemies, tick - controller.progress_tick >= 14)
+                    else:
+                        enemy = min(enemies, key=lambda label: (abs(label_error(label)) / label.width, -label.width))
+                        cmd = aim_at(enemy, speed=35 if enemy.width < 18 else 0)
+                elif not using_exit and monsters and not shotgun and tick >= gun_cooldown:
                     guns = [label for label in visible if label.object_name == 'Shotgun'
                             and abs(label_error(label)) < 80 and label.y + label.height > 110]
                     if guns:
@@ -199,6 +381,9 @@ def run(seed, version='new', *, level_name='MAP01'):
                 record({'type': 'tic', 'tic': tick, 'x': x, 'y': y, 'angle': angle,
                         'waypoint': waypoint, 'health': health, 'armor': armor, 'ammo': ammo,
                         'shotgun': shotgun, 'shotgun_shells': shells, 'weapon': weapon,
+                        'step': controller.index + 1 if controller else None,
+                        'phase': controller.phase if controller else None,
+                        'z': extra[0] if extra else None,
                         'target_x': target[0], 'target_y': target[1], 'action': cmd,
                         'visible': [{'name': label.object_name, 'x': label.x, 'width': label.width}
                                     for label in enemies]})
@@ -206,7 +391,7 @@ def run(seed, version='new', *, level_name='MAP01'):
                 elapsed += 1
             health = game.get_game_variable(vzd.GameVariable.HEALTH)
             dead = game.is_player_dead() or health <= 0
-            outcome = 'death' if dead else 'timeout' if elapsed >= TIC_LIMIT - 1 else 'exit'
+            outcome = 'death' if dead else 'timeout' if elapsed >= limit - 1 else 'exit'
             record({'type': 'end', 'tic': elapsed, 'outcome': outcome, 'health': health})
     finally:
         if video:
@@ -228,7 +413,8 @@ def run(seed, version='new', *, level_name='MAP01'):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--map', choices=LEVELS, default='MAP01')
+    parser.add_argument('--no-monsters', action='store_true', help='Navigation diagnostics only')
     parser.add_argument('seeds', nargs='+', type=int)
     args = parser.parse_args()
     for seed in args.seeds:
-        run(seed, level_name=args.map)
+        run(seed, level_name=args.map, monsters=not args.no_monsters)

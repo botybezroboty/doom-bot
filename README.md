@@ -113,10 +113,11 @@ cd C:\doom-bot
 ```powershell
 .\.venv\Scripts\python.exe draw_level.py MAP01 --output docs\map01.png
 .\.venv\Scripts\python.exe draw_level.py MAP02 --output docs\map02.png
+.\.venv\Scripts\python.exe draw_level.py MAP02 --action-plan --output docs\map02-action-plan.png
 .\.venv\Scripts\python.exe draw_level.py MAP01 --seed-list seeds_reliability_heldout.json --output docs\map01-routes.png
 ```
 
-Trzecie polecenie odtwarza zbiorczą mapę z 100 dzienników i powtórek wersji z commita `19b387b`, jeśli są w `replays/`. Niebieskie linie pokazują rzeczywiste pozycje z dzienników. Kropki oznaczają spadki życia między kolejnymi odczytami. Przy końcu gry znacznik trafia na ostatnią zapisaną pozycję.
+Opcja `--action-plan` pokazuje kolejność działań przed startem. Opcja `--seed-list` odtwarza zbiorczą mapę z 100 dzienników i powtórek wersji z commita `19b387b`, jeśli są w `replays/`. Niebieskie linie pokazują rzeczywiste pozycje z dzienników. Kropki oznaczają spadki życia między kolejnymi odczytami. Przy końcu gry znacznik trafia na ostatnią zapisaną pozycję.
 
 ## Sprawdzenie wszystkiego jednym poleceniem
 
@@ -136,14 +137,17 @@ Otwiera okno, w którym przechodzisz MAP01 na klawiaturze i myszy, a program mie
 
 ## Zmień coś w bocie
 
-`navigation.py` wyznacza trasę od startu do wyjścia z geometrii WAD-a. `bot.py` steruje się po tej trasie, walczy i w razie zastoju ponawia planowanie z bieżącej pozycji. Planer przechodzi przez zwykłe drzwi otwierane ręcznie. Obsługa kluczy, wind i zdalnych przełączników wymaga dalszej pracy.
+`navigation.py` wyznacza przejścia z geometrii WAD-a. Jeżeli do wyjścia trzeba najpierw zmienić stan mapy, `progression.py` szuka kolejności podniesienia kluczy, otwierania drzwi i uruchamiania przełączników, wind oraz teleportów. Przełączniki łączy z sektorami za pomocą tagów zapisanych w WAD-zie. `bot.py` wykonuje plan i korzysta z własnej wysokości, żeby rozpoznać dojazd windy do poziomu wyjścia. [Akcje linii w kodzie Doom](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_spec.c) · [Przełączniki w kodzie Doom](https://github.com/id-Software/DOOM/blob/master/linuxdoom-1.10/p_switch.c)
 
 Porównanie wersji z filmu i planera na zapisanej liście seedów MAP01 można odtworzyć poniższymi poleceniami. Każde wymaga nowej nazwy docelowego CSV.
 
 ```powershell
 .\.venv\Scripts\python.exe compare_planner.py run baseline seeds_planner.json replays\planner_baseline_repeat.csv
 .\.venv\Scripts\python.exe compare_planner.py run planner seeds_planner.json replays\planner_new_repeat.csv
+.\.venv\Scripts\python.exe compare_planner.py run planner seeds_map02_actions.json replays\planner_map02_repeat.csv --map MAP02 --both-modes
 ```
+
+W normalnej grze potwory są włączone. `--no-monsters` służy do osobnego testu nawigacji. Próby bez potworów nie wchodzą do wyniku przejść.
 
 Po zmianie puść bota na kilku seedach i porównaj wyniki ze starą wersją na tych samych seedach. Jedna gra nic nie mówi, bo potwory za każdym razem zachowują się inaczej.
 

@@ -190,9 +190,11 @@ def draw_traces(surface, project, traces):
     return hits
 
 
-def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None):
+def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None, steps=()):
     pygame.font.init()
-    surface = pygame.Surface((1580, 1210))
+    trace_caption_y = max(1137, 695 + 21 * len(steps))
+    height = max(1210, trace_caption_y + 73)
+    surface = pygame.Surface((1580, height))
     surface.fill(BACKGROUND)
     title = pygame.font.Font(None, 60)
     text = pygame.font.Font(None, 27)
@@ -241,7 +243,12 @@ def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None):
     for color, a, b in highlights:
         pygame.draw.line(surface, color, a, b, 4)
 
-    if plan and len(plan) > 1:
+    if steps:
+        for step in steps:
+            if len(step['segment']) > 1:
+                pygame.draw.lines(surface, PLAN, False,
+                                  [project(point) for point in step['segment']], 4)
+    elif plan and len(plan) > 1:
         pygame.draw.lines(surface, PLAN, False, [project(point) for point in plan], 5)
     if plan is not None and traces:
         rows, _ = traces[0]
@@ -269,10 +276,28 @@ def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None):
             diamond = [(px, py - 9), (px + 9, py), (px, py + 9), (px - 9, py)]
             pygame.draw.polygon(surface, LOCK_COLORS[KEYS[kind]], diamond)
             pygame.draw.polygon(surface, INK, diamond, 1)
+    positions = []
+    for number, step in enumerate(steps, 1):
+        anchor = project(step['point'])
+        for radius in (20, 34, 49, 64, 80):
+            candidates = [(round(anchor[0] + radius * math.cos(i * math.pi / 4)),
+                           round(anchor[1] + radius * math.sin(i * math.pi / 4)))
+                          for i in range(8)]
+            available = [point for point in candidates if area.inflate(-30, -30).collidepoint(point)
+                         and all(math.dist(point, other) >= 26 for other in positions)]
+            if available:
+                break
+        marker = available[0] if available else anchor
+        positions.append(marker)
+        pygame.draw.line(surface, PLAN, anchor, marker, 2)
+        pygame.draw.circle(surface, BACKGROUND, marker, 11)
+        pygame.draw.circle(surface, PLAN, marker, 11, 2)
+        index = small.render(str(number), True, INK)
+        surface.blit(index, index.get_rect(center=marker))
     surface.set_clip(None)
     pygame.draw.rect(surface, STEP, area, 1)
 
-    sidebar = pygame.Rect(1284, 128, 274, 1040)
+    sidebar = pygame.Rect(1284, 128, 274, height - 170)
     pygame.draw.rect(surface, PANEL, sidebar, border_radius=12)
     label('Map legend', (1307, 153))
     legend = [
@@ -297,7 +322,15 @@ def draw_level(name, level, path, traces=None, *, plan=None, run_caption=None):
         else:
             pygame.draw.line(surface, color, (1307, y + 7), (1332, y + 7), 4)
         label(caption, (1344, y - 2), small)
-    if plan is not None:
+    if steps:
+        label('Planned actions', (1307, 646))
+        for number, step in enumerate(steps, 1):
+            y = 680 + (number - 1) * 21
+            label(f'{number:02}', (1307, y), small, PLAN)
+            label(step['label'], (1344, y), small)
+        if traces:
+            label('Blue line: actual route', (1307, trace_caption_y), small, ACTUAL)
+    elif plan is not None:
         pygame.draw.line(surface, PLAN, (1307, 663), (1332, 663), 4)
         label('Planned route', (1344, 654), small)
         pygame.draw.line(surface, ACTUAL, (1307, 704), (1332, 704), 3)
@@ -326,8 +359,11 @@ def draw_run(name, level, log_path):
     if rows and plan and not start.get('map'):
         plan = [(rows[0]['x'], rows[0]['y']), *plan]
     caption = f"Seed {start['seed']} / {end['outcome']} / {end['tic']} tics"
+    if not start.get('monsters', True):
+        caption += ' / no monsters'
     path = log_path.with_suffix('.png')
-    draw_level(name, level, path, [(rows, end)], plan=plan, run_caption=caption)
+    steps = [step for step in start.get('plan_steps', ()) if 'segment' in step]
+    draw_level(name, level, path, [(rows, end)], plan=plan, run_caption=caption, steps=steps)
     return path
 
 
@@ -336,14 +372,22 @@ def main():
     parser.add_argument('level', choices=LEVELS)
     parser.add_argument('--output', type=Path, required=True, help='Output PNG')
     parser.add_argument('--seed-list', type=Path, help='Overlay complete runs for [seed, engine_seed] pairs')
+    parser.add_argument('--action-plan', action='store_true', help='Draw the ordered actions before a game')
     parser.add_argument('--replays', type=Path, default=ROOT / 'replays')
     args = parser.parse_args()
     if args.output.suffix.lower() != '.png':
         parser.error('--output must have a .png extension')
     try:
-        level = read_level(Path(vizdoom.install_path) / 'freedoom2.wad', args.level)
-        traces = read_traces(args.replays, args.level, args.seed_list) if args.seed_list else None
-        draw_level(args.level, level, args.output, traces)
+        if args.action_plan:
+            from bot import load_route, describe_plan
+            level, _, route = load_route(args.level)
+            plan, steps = describe_plan(route)
+            draw_level(args.level, level, args.output, plan=plan, steps=steps,
+                       run_caption='Freedoom 2 / Start-to-exit plan')
+        else:
+            level = read_level(Path(vizdoom.install_path) / 'freedoom2.wad', args.level)
+            traces = read_traces(args.replays, args.level, args.seed_list) if args.seed_list else None
+            draw_level(args.level, level, args.output, traces)
     except (OSError, ValueError) as error:
         parser.exit(1, f'{error}\n')
     print(args.output)

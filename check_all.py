@@ -5,6 +5,7 @@ if __name__ == '__main__':
 
 import csv
 import json
+import math
 import shutil
 import statistics
 import unittest
@@ -73,18 +74,23 @@ def verify_exit(row):
     """Replays the run and checks that the switch was used just before the end."""
     replay = REPLAYS / (row['replay'] + '.lmp')
     entries = [json.loads(line) for line in replay.with_suffix('.jsonl').read_text(encoding='utf-8').splitlines()]
-    end = entries[-1]
+    start, end = entries[0], entries[-1]
+    name = start.get('map', 'MAP01')
+    limit = start.get('limit', 3500)
     if end['outcome'] != 'exit' or end['tic'] != row['tics']:
         raise RuntimeError(f'Log does not match {replay}')
     ticks = [x for x in entries[-6:-1] if x.get('type') == 'tic']
-    # The MAP01 exit line: from (184,-632) to (248,-632).
-    if not any(x['action'][3] and 130 <= x['x'] <= 302 and -720 <= x['y'] <= -632
-               and 25 <= x['angle'] <= 155 for x in ticks):
-        raise RuntimeError(f'No use at the exit switch: {replay}')
+    from draw_level import EXITS, read_level
+    wad = Path(vzd.install_path) / 'freedoom2.wad'
+    exits = [line for line in read_level(wad, name).lines if line.action in EXITS]
+    if not any(exit_action(line, ticks) for line in exits):
+        raise RuntimeError(f'No exit action: {replay}')
     game = vzd.DoomGame()
-    game.set_doom_game_path(str(Path(vzd.install_path) / 'freedoom2.wad'))
-    game.set_doom_map('MAP01')
+    game.set_doom_game_path(str(wad))
+    game.set_doom_map(name)
     game.set_window_visible(False)
+    if not start.get('monsters', True):
+        game.add_game_args('-nomonsters')
     game.init()
     try:
         game.replay_episode(str(replay).replace('\\', '/'))
@@ -93,12 +99,37 @@ def verify_exit(row):
             while not game.is_episode_finished():
                 game.advance_action()
                 count += 1
-                if count > 3500:
+                if count > limit:
                     raise RuntimeError(f'The replay went over the limit: {replay}')
         if count != row['tics'] or game.get_game_variable(vzd.GameVariable.DEATHCOUNT) != 0 or game.get_game_variable(vzd.GameVariable.HEALTH) <= 0:
             raise RuntimeError(f'The replay does not confirm the run: {replay}')
     finally:
         game.close()
+
+
+def exit_action(line, ticks):
+    if not ticks:
+        return False
+    if line.action in {52, 124}:
+        last = ticks[-1]
+        return math.dist((last['x'], last['y']), line.start) + math.dist(
+            (last['x'], last['y']), line.end) <= math.dist(line.start, line.end) + 48
+    for tick in ticks:
+        if not tick['action'][3]:
+            continue
+        angle = math.radians(tick['angle'] - tick['action'][1])
+        dx, dy = math.cos(angle), math.sin(angle)
+        ax, ay = line.start[0] - tick['x'], line.start[1] - tick['y']
+        bx, by = line.end[0] - tick['x'], line.end[1] - tick['y']
+        left = dx * ay - dy * ax
+        right = dx * by - dy * bx
+        if left * right > 0 or left == right:
+            continue
+        portion = left / (left - right)
+        distance = dx * (ax + (bx - ax) * portion) + dy * (ay + (by - ay) * portion)
+        if 0 <= distance <= 64:
+            return True
+    return False
 
 
 def run_center(seeds):
