@@ -1,18 +1,20 @@
 # Bot do Dooma z kanału Boty bez roboty
 
-Skryptowy bot, który przechodzi pierwszy poziom gry Freedoom 2 (MAP01) przez bibliotekę ViZDoom. Cały kod napisał agent AI na nagraniu do filmu. To repozytorium jest stanem projektu z końca filmu razem z całą jego historią, z jedną zmianą: po filmie przetłumaczyliśmy na angielski nazwy plików, kod i komentarze, bez zmiany działania (te same seedy dają te same gry co do tiku). Stan z filmu, z polskimi nazwami, jest pod tagiem `etap-8`, a tabela starych i nowych nazw w [prompts/README.md](prompts/README.md).
+Skryptowy bot do Freedoom 2 przez ViZDoom. W drugim odcinku wyznacza trasę na podstawie pliku poziomu. Wyniki porównania na MAP01 są w [results.md](results.md).
+
+Pierwsza wersja powstała podczas nagrywania filmu. Stan z filmu, z polskimi nazwami, jest pod tagiem `etap-8`, a tabela starych i nowych nazw w [prompts/README.md](prompts/README.md).
 
 ![Bot z filmu gra na MAP01, seed 1019](docs/bot-map01.gif)
 
 Film, w którym ten bot powstaje krok po kroku: https://youtu.be/BkiKcZ9qbKg. Pytania, własne boty i pomysły na kolejne: [Discord kanału Boty bez roboty](https://discord.gg/6QCNXAGntW).
 
-## Co ten bot umie
+## Wyniki bota z filmu
 
 - Przechodzi MAP01 w około 50 sekund czasu gry. Człowiek, z którym się ścigał, potrzebował 86,5 s.
 - Na seedach, których nie widział przy poprawkach, dochodzi do wyjścia w 98-99 grach na 100.
 - Na drugim poziomie (MAP02) nie dochodzi do wyjścia ani razu na 20 gier. Zna na pamięć tylko pierwszy poziom.
 
-To zwykły skrypt z regułami. Nie ma w nim uczenia maszynowego ani modelu AI działającego w trakcie gry. Zasady pojedynku, czyli co botowi wolno wiedzieć, są w [goal.md](goal.md): może znać poziom na pamięć jak doświadczony gracz, a w trakcie gry korzysta z tego, co widać na ekranie, i z własnej pozycji.
+Bot jest skryptem regułowym bez uczenia maszynowego ani modelu AI działającego w trakcie gry. Aktualne zasady są w [goal.md](goal.md).
 
 | Seedy | Wyjścia przed ostatnią poprawką | Wyjścia po niej |
 |---|---:|---:|
@@ -72,10 +74,10 @@ Pierwsze polecenie tworzy w folderze projektu osobne środowisko Pythona (`.venv
 .\.venv\Scripts\python.exe bot.py 1002
 ```
 
-Gra działa bez okna i trwa kilka sekund. Na końcu zobaczysz linię podobną do tej:
+Gra działa bez okna i trwa kilka sekund. Na końcu zobaczysz linię podobną do tej.
 
 ```
-1002 exit 2209 map01_new_1002_20261115_095802_497024
+1002 exit 1257 map01_planner_1002_20261121_151600_467877
 ```
 
 Po kolei: seed, czyli numer gry, od którego zależy zachowanie potworów, potem wynik (`exit` to wyjście z poziomu, `death` to zgon, `timeout` to koniec czasu), liczba tików gry (35 tików to sekunda) i nazwa plików tej gry.
@@ -135,6 +137,13 @@ Otwiera okno, w którym przechodzisz MAP01 na klawiaturze i myszy, a program mie
 ## Zmień coś w bocie
 
 `navigation.py` wyznacza trasę od startu do wyjścia z geometrii WAD-a. `bot.py` steruje się po tej trasie, walczy i w razie zastoju ponawia planowanie z bieżącej pozycji. Planer przechodzi przez zwykłe drzwi otwierane ręcznie. Obsługa kluczy, wind i zdalnych przełączników wymaga dalszej pracy.
+
+Porównanie wersji z filmu i planera na zapisanej liście seedów MAP01 można odtworzyć poniższymi poleceniami. Każde wymaga nowej nazwy docelowego CSV.
+
+```powershell
+.\.venv\Scripts\python.exe compare_planner.py run baseline seeds_planner.json replays\planner_baseline_repeat.csv
+.\.venv\Scripts\python.exe compare_planner.py run planner seeds_planner.json replays\planner_new_repeat.csv
+```
 
 Po zmianie puść bota na kilku seedach i porównaj wyniki ze starą wersją na tych samych seedach. Jedna gra nic nie mówi, bo potwory za każdym razem zachowują się inaczej.
 

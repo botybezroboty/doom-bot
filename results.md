@@ -1,3 +1,16 @@
+# MAP01 — plan z pliku poziomu
+
+Porównanie wersji ze stałą trasą (`19b387b`) i wersji z planerem (`c2cf967`). Obie zagrały od nowa na tych samych 100 wcześniej nieużywanych seedach, na trudności 3 i z limitem 3500 tików.
+
+| Wersja | Wyjścia | Zgony | Limity | Mediana ukończeń |
+|---|---:|---:|---:|---:|
+| Stała trasa | 98/100 | 2 | 0 | 1794 tiki (51,3 s) |
+| Trasa z WAD-a | 99/100 | 1 | 0 | 1221 tików (34,9 s) |
+
+Nowy bot był szybszy w 93 z 97 par, w których obie wersje doszły do wyjścia. Odtworzenie powtórek potwierdziło zgłoszone wyjścia. Każda z 200 prób ma powtórkę, wideo, dziennik i obraz planu z faktycznym śladem w `replays/`. [Lista seedów](seeds_planner.json) · [Wyniki poszczególnych gier](comparison_planner.csv)
+
+Najgorsza próba nowej wersji to jej jedyny zgon. Na seedzie `900000035` bot zjechał z trasy w ostatniej sali i zginął po 1244 tikach, przed dojściem do przełącznika. Żółta linia pokazuje plan początkowy, a niebieska rzeczywistą drogę. [Obraz najgorszej gry](docs/map01-planner-worst.png)
+
 # Wyniki gry ręcznej
 
 > Nazwy plików w tym tekście są takie jak na filmie. Po filmie zmieniliśmy je na angielskie; tabela starych i nowych nazw jest w [prompts/README.md](prompts/README.md).
