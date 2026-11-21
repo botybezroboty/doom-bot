@@ -1,3 +1,9 @@
+# MAP02 — próba planera bez zmian
+
+Wersja z commita `c2cf967` na 20 różnych seedach zatrzymała się przed uruchomieniem ViZDoom. Wszystkie próby zwróciły `No walkable route to an exit in MAP02`. Plan powstaje przed startem i nie zależy od potworów, więc ich wyłączenie niczego by tu nie zmieniło. Wynik próby dojścia to 0/20 znalezionych tras. Przeżywalność jest niezmierzona, bo silnik nie rozpoczął żadnej gry. [Wyniki prób](results_map02_planner.csv)
+
+Turkus pokazuje obszar połączony ze startem w siatce planera. Drzwi A na południowy zachód od startu oddzielają ten obszar od fioletowego korytarza. Drzwi B oddzielają korytarz od różowej komory wyjścia. Oba zamki wymagają żółtego klucza, a planer nie uwzględnia zdobywania kluczy i otwierania zamków. Mapa pokazuje zasięg obliczony przed startem. [Mapa zasięgu](docs/map02-planner-blocked.png)
+
 # MAP01 — plan z pliku poziomu
 
 Porównanie wersji ze stałą trasą (`19b387b`) i wersji z planerem (`c2cf967`). Obie zagrały od nowa na tych samych 100 wcześniej nieużywanych seedach, na trudności 3 i z limitem 3500 tików.
