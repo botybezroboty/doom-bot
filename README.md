@@ -6,7 +6,7 @@ Pierwsza wersja powstała podczas nagrywania filmu. Stan z filmu, z polskimi naz
 
 ![Bot z filmu gra na MAP01, seed 1019](docs/bot-map01.gif)
 
-Pierwszy film, w którym ten bot powstaje krok po kroku: https://youtu.be/BkiKcZ9qbKg. Pytania, własne boty i pomysły na kolejne: [Discord kanału Boty bez roboty](https://discord.gg/6QCNXAGntW).
+Pierwszy film, w którym ten bot powstaje krok po kroku: https://youtu.be/BkiKcZ9qbKg. Drugi film, w którym bot przestaje chodzić trasą zapisaną w kodzie i sam układa plan z pliku poziomu: https://youtu.be/sTRgWgxjiR8. Pytania, własne boty i pomysły na kolejne: [Discord kanału Boty bez roboty](https://discord.gg/6QCNXAGntW).
 
 ## Wyniki po drugim filmie
 
