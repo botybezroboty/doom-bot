@@ -1,5 +1,7 @@
 # Prompty z filmu, po kolei
 
+To prompty z pierwszego filmu. Prompty z drugiego są w [odcinek-2.md](odcinek-2.md).
+
 Każdy prompt jest tu w takim brzmieniu, w jakim poszedł do agenta (aplikacja Codex, tryb „Poproś o zatwierdzenie”, rozumowanie „Średni”). Pisane są jak od laika: mówią, co widać i czego chcę, a nie jak to naprawić. Przy każdym jest model, czas pracy agenta, wynik i tag, pod którym w tym repozytorium leży stan projektu po tym kroku (`git checkout <tag>`).
 
 W promptach i na filmie pliki mają polskie nazwy. Po filmie zmieniliśmy je na angielskie, tabela jest na końcu tego pliku: [Nazwy plików z filmu](#nazwy-plików-z-filmu).

@@ -6,13 +6,23 @@ Pierwsza wersja powstała podczas nagrywania filmu. Stan z filmu, z polskimi naz
 
 ![Bot z filmu gra na MAP01, seed 1019](docs/bot-map01.gif)
 
-Film, w którym ten bot powstaje krok po kroku: https://youtu.be/BkiKcZ9qbKg. Pytania, własne boty i pomysły na kolejne: [Discord kanału Boty bez roboty](https://discord.gg/6QCNXAGntW).
+Pierwszy film, w którym ten bot powstaje krok po kroku: https://youtu.be/BkiKcZ9qbKg. Pytania, własne boty i pomysły na kolejne: [Discord kanału Boty bez roboty](https://discord.gg/6QCNXAGntW).
 
-## Wyniki bota z filmu
+## Wyniki po drugim filmie
+
+- Bot nie ma w kodzie żadnej trasy. Przed grą czyta plik poziomu i sam układa plan do wyjścia, także po klucze i przez drzwi, przełączniki, windy i teleporty.
+- W kodzie nie ma nazwy żadnego poziomu ani współrzędnych wpisanych na stałe. Część reguł powstała jednak przy przeszkodach z pięciu poziomów, na których agent pracował, na przykład wycofanie się spod drzwi przy beczkach.
+- Na MAP01 trasa z pliku poziomu dała 99 wyjść na 100 nowych seedów (stała trasa z pierwszego filmu: 98) i medianę przejścia 34,9 s zamiast 51,3 s. To pomiar z kroku 3, powtórzony z tym samym wynikiem w kroku 5; po krokach 6 i 7 drabinka sprawdza MAP01 na 20 grach.
+- W teście bez potworów bot dochodzi do wyjścia w 20 grach na 20 na każdym z poziomów MAP01–MAP05.
+- Z potworami dochodzi do wyjścia tylko na MAP01. Na MAP02–MAP05 ginie w każdej grze, bo walka jest dalej ta z pierwszego filmu. Walka to temat następnego filmu.
+
+Tabele są w [results.md](results.md), prompty drugiego filmu w [prompts/odcinek-2.md](prompts/odcinek-2.md).
+
+## Wyniki bota z pierwszego filmu
 
 - Przechodzi MAP01 w około 50 sekund czasu gry. Człowiek, z którym się ścigał, potrzebował 86,5 s.
 - Na seedach, których nie widział przy poprawkach, dochodzi do wyjścia w 98-99 grach na 100.
-- Na drugim poziomie (MAP02) nie dochodzi do wyjścia ani razu na 20 gier. Zna na pamięć tylko pierwszy poziom.
+- Na drugim poziomie (MAP02) nie dochodził do wyjścia ani razu na 20 gier. Znał na pamięć tylko pierwszy poziom.
 
 Bot jest skryptem regułowym bez uczenia maszynowego ani modelu AI działającego w trakcie gry. Aktualne zasady są w [goal.md](goal.md).
 
@@ -165,7 +175,7 @@ Po zmianie puść bota na kilku seedach i porównaj wyniki ze starą wersją na 
 
 ## Praca z agentem AI
 
-Bot powstał w aplikacji Codex, ale możesz użyć dowolnego agenta, który pracuje na plikach w folderze. Otwórz w nim folder projektu i pisz, co widzisz i czego chcesz. Zasady, których agent ma się trzymać, są w `AGENTS.md`. Wszystkie prompty z filmu, po kolei i z wynikiem każdego, leżą w [prompts/README.md](prompts/README.md).
+Bot powstał w aplikacji Codex, ale możesz użyć dowolnego agenta, który pracuje na plikach w folderze. Otwórz w nim folder projektu i pisz, co widzisz i czego chcesz. Zasady, których agent ma się trzymać, są w `AGENTS.md`. Prompty z filmów, po kolei i z wynikiem każdego, leżą w [prompts/README.md](prompts/README.md) (pierwszy film) i w [prompts/odcinek-2.md](prompts/odcinek-2.md) (drugi).
 
 Dwie rady z filmu: każ agentowi pytać o zgodę, zanim zrobi coś poza folderem projektu, i nie wierz samemu raportowi. Obejrzyj film z gry.
 
@@ -175,6 +185,9 @@ Dwie rady z filmu: każ agentowi pytać o zgodę, zanim zrobi coś poza folderem
 |---|---|
 | `bot.py` | sterowanie botem, walka i zapis rozgrywki |
 | `navigation.py` | planowanie trasy z geometrii poziomu |
+| `progression.py` | kolejność kluczy, drzwi, przełączników, wind i teleportów, ułożona z pliku poziomu |
+| `draw_level.py` | obrazek poziomu z jego pliku, z planem albo z drogami bota |
+| `run_suite.py`, `suite_map.py` | drabinka: po 20 gier na MAP01–MAP05 z potworami i bez, tabela i zbiorcze obrazki |
 | `defend_the_center.py` | pierwszy bot, na prostej arenie, i bot losowy do porównania |
 | `check_all.py` | jedno polecenie, które sprawdza oba |
 | `play_manually.py` | tryb, w którym grasz sam |
@@ -182,7 +195,7 @@ Dwie rady z filmu: każ agentowi pytać o zgodę, zanim zrobi coś poza folderem
 | `results.md` | wszystkie wyniki i diagnozy zapisane przez agenta |
 | `AGENTS.md` | zasady projektu dla agenta AI |
 | `AGENT-NOTES.md` | opis projektu napisany przez agenta w trakcie pracy |
-| `prompts/` | wszystkie prompty z filmu, po kolei, z wynikiem każdego |
+| `prompts/` | wszystkie prompty z obu filmów, po kolei, z wynikiem każdego |
 | `human-runs/` | dwie powtórki ręcznych przejść |
 | `comparison_*.csv`, `reliability_*.csv`, `seeds_*.json` | tabele i listy seedów z kolejnych porównań |
 
@@ -198,13 +211,21 @@ git checkout krok-7c    # bot przed poprawką z beczkami
 git checkout master     # stan końcowy
 ```
 
-Tagi po kolei: `etap-1`, `etap-2`, `etap-3`, `krok-3b`, `krok-3d`, `etap-4`, `krok-4b`, `etap-5`, `krok-4c`, `krok-4d`, `etap-6`, `krok-6b`, `krok-6c`, `etap-7`, `krok-7b`, `krok-7c`, `krok-7d`, `etap-8`. Który prompt doprowadził do którego tagu, jest w [prompts/README.md](prompts/README.md). Pod tagami pliki mają polskie nazwy z filmu; angielskie są od zmiany po filmie.
+Tagi pierwszego filmu po kolei: `etap-1`, `etap-2`, `etap-3`, `krok-3b`, `krok-3d`, `etap-4`, `krok-4b`, `etap-5`, `krok-4c`, `krok-4d`, `etap-6`, `krok-6b`, `krok-6c`, `etap-7`, `krok-7b`, `krok-7c`, `krok-7d`, `etap-8`. Który prompt doprowadził do którego tagu, jest w [prompts/README.md](prompts/README.md). Pod tagami pliki mają polskie nazwy z filmu; angielskie są od zmiany po filmie.
+
+Drugi film to 10 commitów agenta z jednego dnia nagrań. Na ekranie kroki mają numery od 1 do 8, a stan po każdym z nich ma tag od `odc2-krok-1` do `odc2-krok-8`:
+
+```powershell
+git checkout odc2-krok-2    # obrazki poziomów, bot jeszcze ze stałą trasą
+git checkout odc2-krok-5    # plan z kluczami, drzwiami i windami na MAP02
+```
+
+Prompt i wynik każdego kroku są w [prompts/odcinek-2.md](prompts/odcinek-2.md).
 
 ## Zadania dla Was
 
-1. Bot dalej przegrywa jedną albo dwie gry na sto. W tych grach stoi pod ostrzałem z pistoletem, zanim zdobędzie pancerz, i powoli traci życie.
-2. Na MAP02 nie dochodzi do wyjścia ani razu, bo jego trasa to lista punktów z MAP01.
-3. Własny pomysł: inny poziom, inna gra, inne zasady.
+1. Walka. Na MAP02–MAP05 bot zna drogę do wyjścia, ale z potworami ginie w każdej grze. Na MAP01 w porównaniu na 100 seedach przegrał jedną grę. Walka to temat następnego filmu, więc jeśli poprawicie ją wcześniej niż ja, pokażcie to na Discordzie.
+2. Własny pomysł: inny poziom, inna gra, inne zasady.
 
 Poprawki są mile widziane. Zrób fork, wprowadź zmianę i wyślij pull request. Jak zmierzyć zmianę i co wpisać w pull requeście, jest w [CONTRIBUTING.md](CONTRIBUTING.md). Trzy prośby:
 
